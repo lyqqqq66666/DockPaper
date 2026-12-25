@@ -12,12 +12,15 @@ CONTENTS_DIR="${STAGE_BUNDLE}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 MIN_MACOS="${MIN_MACOS:-26.0}"
+APP_VERSION="0.5.0"
 UNIVERSAL=false
+MAKE_DMG=false
 for arg in "$@"; do
   case "$arg" in
     --universal) UNIVERSAL=true ;;
+    --dmg) MAKE_DMG=true ;;
     *)
-      echo "Unknown option: $arg (supported: --universal)" >&2
+      echo "Unknown option: $arg (supported: --universal --dmg)" >&2
       exit 1
       ;;
   esac
@@ -74,7 +77,7 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.5.0</string>
+  <string>${APP_VERSION}</string>
   <key>CFBundleVersion</key>
   <string>8</string>
   <key>LSMinimumSystemVersion</key>
@@ -150,3 +153,22 @@ else
 fi
 codesign --verify --deep --strict "$APP_BUNDLE"
 echo "✓ Built, signed & verified $destination (minOS ${MIN_MACOS})!"
+
+if "$MAKE_DMG"; then
+  ARCH_SUFFIX="arm64"
+  if "$UNIVERSAL"; then ARCH_SUFFIX="universal"; fi
+  DMG_NAME="${APP_NAME}-${APP_VERSION}-${ARCH_SUFFIX}.dmg"
+  DMG_STAGE="${STAGE_DIR}/dmg-root"
+  DMG_TMP="${STAGE_DIR}/${DMG_NAME}"
+  DMG_OUT="${BUILD_DIR}/${DMG_NAME}"
+  mkdir -p "$DMG_STAGE"
+  ditto --norsrc --noextattr "$STAGE_BUNDLE" "${DMG_STAGE}/${APP_BUNDLE}"
+  ln -s /Applications "${DMG_STAGE}/Applications"
+  hdiutil create -volname "${APP_NAME}" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_TMP" >/dev/null
+  codesign --force --sign - "$DMG_TMP"
+  rm -f "$DMG_OUT"
+  cp "$DMG_TMP" "$DMG_OUT"
+  (cd "$BUILD_DIR" && shasum -a 256 "$DMG_NAME" > SHA256SUMS.txt)
+  echo "✓ Packaged DMG: ${DMG_OUT}"
+  cat "${BUILD_DIR}/SHA256SUMS.txt"
+fi

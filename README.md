@@ -56,12 +56,12 @@
 
 ## 📦 下载与安装
 
-### 方式一：下载预编译安装包（推荐，发布 Release 后可用）
+### 方式一：直接下载 DMG 安装包（推荐）
 
 适用系统：**macOS 26.0 (Tahoe) 及以上**（Universal 通用二进制同时包含 `arm64` 与 `x86_64`）。
 
-1. 前往仓库右侧 **Releases** 下载最新的 `DockPaper-<version>-universal.zip`（或 `.dmg`）及 `SHA256SUMS.txt`。
-2. 解压后将 **`DockPaper.app`** 拖入 **`/Applications`（应用程序）** 文件夹并打开。
+1. 前往仓库右侧 **Releases** 下载最新的 `DockPaper-<version>-universal.dmg` 及 `SHA256SUMS.txt`。
+2. 双击打开 `.dmg` 磁盘映像，将 **`DockPaper.app`** 拖入右侧 **`Applications`（应用程序）** 文件夹并打开。
 
 > **首次打开安全提示说明（开源项目暂未申请 Apple Developer ID 付费公证）：**
 > - 若系统提示“无法验证开发者”，请前往 **系统设置 → 隐私与安全性**，滑到底部点击 **「仍要打开」**（不建议关闭系统全局 Gatekeeper）。
@@ -75,7 +75,7 @@
 
 如果你使用 Codex、Antigravity 或 Claude Code，可直接复制下面这段安全提示词交给它执行：
 
-> 请帮我从 GitHub 仓库 `lyqqqq66666/DockPaper` 的最新 Release 安装 DockPaper：先检查我的 macOS 版本与芯片架构，下载最新的 universal 安装包与 `SHA256SUMS.txt`，校验 SHA-256 与 `codesign --verify --deep --strict`，确认无误后放入 `/Applications`；不要修改我的系统墙纸、程序坞偏好、屏保或关闭全局 Gatekeeper，如遇拦截请提示我到「系统设置 → 隐私与安全性」手动允许。
+> 请帮我从 GitHub 仓库 `lyqqqq66666/DockPaper` 的最新 Release 安装 DockPaper：先检查我的 macOS 版本与芯片架构，下载最新的 universal `.dmg` 安装包与 `SHA256SUMS.txt`，校验 SHA-256，挂载 DMG 后对 `DockPaper.app` 执行 `codesign --verify --deep --strict` 校验，确认无误后复制到 `/Applications` 并卸载 DMG；不要修改我的系统墙纸、程序坞偏好、屏保或关闭全局 Gatekeeper，如遇拦截请提示我到「系统设置 → 隐私与安全性」手动允许。
 
 ### 方式三：从源码编译构建
 
@@ -88,8 +88,8 @@
 # 2. 编译本机架构版本（默认 arm64，自动在本地目录完成严格签名）
 ./build.sh
 
-# 或编译 Apple Silicon + Intel 双架构通用版本（Universal Binary）
-./build.sh --universal
+# 或编译双架构通用版并直接生成 Release DMG 安装包（输出在 build/）
+./build.sh --universal --dmg
 
 # 3. 启动应用（若旧版正在运行，请先从右上角菜单栏退出旧版）
 open DockPaper.app
