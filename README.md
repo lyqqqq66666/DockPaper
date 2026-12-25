@@ -1,0 +1,179 @@
+<div align="center">
+  <img src="docs/public/icon.png" width="128" height="128" alt="DockPaper App Icon" />
+  <h1>DockPaper</h1>
+  <p><strong>为你的 Mac 程序坞、桌面与屏保铺一场安静、可交互的冬日初雪</strong></p>
+  <p>
+    <img src="https://img.shields.io/badge/macOS-26.0%2B-0A84FF?logo=apple&logoColor=white" alt="macOS 26.0+" />
+    <img src="https://img.shields.io/badge/Arch-Universal%20(Apple%20Silicon%20%2B%20Intel)-34C759" alt="Universal Binary" />
+    <img src="https://img.shields.io/badge/Built%20With-Swift%206%20%2B%20SpriteKit%20%2B%20SwiftUI-F05138?logo=swift&logoColor=white" alt="Swift 6" />
+    <img src="https://img.shields.io/badge/Dependencies-Zero-8E8E93" alt="Zero Dependencies" />
+    <img src="https://img.shields.io/badge/License-MIT-lightgrey" alt="MIT License" />
+  </p>
+</div>
+
+无需注入或修改系统程序坞——雪花在底部程序坞（Dock）边缘轻盈飘落、自然堆积，草莓熊橘猫、围巾柴犬或小白兔在雪沿漫步、打盹、与来访的小伙伴打雪仗；同时提供配套的「初雪」动态桌面壁纸层、Apple 音乐黑胶唱片机与「初雪橘猫」屏幕保护程序。整个覆盖层完全支持鼠标点击穿透，退出或关闭即刻露出原系统墙纸。
+
+---
+
+## ⚠️ 测试与兼容说明
+
+本项目当前版本已在作者设备上完成真机测试：**MacBook Pro 14"（Apple M5 Pro），macOS 26.6**。
+
+| 维度 | 当前状态 |
+| --- | --- |
+| **已真机验证** | Apple Silicon（M 系列芯片）· **macOS 26.6** |
+| **适配屏幕** | MacBook Air 13" / 13.6" / 15" 与 MacBook Pro 13" / 14" / 16"（兼顾顶部刘海、ProMotion 帧率封顶与小屏窗口自适应收紧） |
+| **Intel (`x86_64`)** | `./build.sh --universal` 已支持构建 `arm64 + x86_64` 双架构通用二进制并通过严格签名校验；**Intel 实机发热与耗电表现待社区/真机补测** |
+| **macOS 15–25** | 代码已保留 `NSVisualEffectView` 等 `#available(macOS 26.0, *)` 磨砂降级路径，待独立环境实测后再评估下调最低系统版本 |
+| **macOS 27** | 列为二期计划，待具备 macOS 27 测试环境后进行专属适配（注：macOS 27 已不再支持 Intel Mac） |
+
+---
+
+## ✨ 核心特性
+
+- **程序坞物理积雪与悬停局部融雪避让**
+  - 多层景深雪花随风向飘落并在程序坞顶沿自然堆积，带柔和前檐阴影与底边薄雪纹。
+  - **鼠标选应用零遮挡**：指针靠近程序坞时自动触发 60Hz 追踪与局部融雪留白，清晰露出放大图标、应用名称气泡、通知角标与运行圆点，远端雪景连续不闪烁。
+  - 支持滑动扫雪、摇一摇抖雪、画圈螺旋飞雪与指针扰雪，所有手势均可独立开关。
+- **3 位常驻主角 + 4 位轮流来访伙伴**
+  - 常驻主角可选 **草莓熊橘猫**、**围巾柴犬**、**小白兔** 或 **不使用主角**。
+  - **雪人、小鸟、企鹅、雪精灵** 按设定频率轮流造访：橘猫与雪精灵双向打雪仗，柴犬/白兔接抛雪球，雪人击掌传球，企鹅推球互动，支持一键「试试互动」即时预览。
+- **4 档自适应冬日小镇装饰**
+  - 提供松树、彩灯、礼物、木屋（带炊烟）、路灯、围栏、雪橇、底边薄雪 8 项独立开关。
+  - 根据程序坞左右留白自动在 **顶沿 / 紧凑 / 标准 / 宽景** 四档间平滑切换；空间不足时自动收起装饰但完整保留你的勾选偏好。
+- **「初雪」主题联动：动态桌面壁纸 + Apple 音乐 + 配套屏保**
+  - **动态桌面层**：默认关闭，开启后仅覆盖主显示器桌面背景（不篡改你的系统原墙纸设置），提供 **初雪 · 雾蓝** 与 **蓝紫** 两套配色，支持手动紧凑布局与水平位置调节。
+  - **Apple 音乐联动**：通过本机 Apple Events 同步当前曲目、专辑封面与播放进度，有曲目时可直接点按桌面唱片机切歌、暂停或跳转进度。
+  - **「初雪橘猫」屏保（`SnowKitten.saver`）**：支持一键安装/更新/撤回至用户屏保目录（`~/Library/Screen Savers`），在管理窗口内**悬停或点击即可原地静音循环预览**，并通过监听 macOS 26 系统配置实时自动确认屏保选中状态。
+- **原生液态玻璃菜单栏面板 + 1060 × 720 管理中心**
+  - 左键点击菜单栏 `🐾` 打开 `324 pt` 液态玻璃快捷面板；点右上角四宫格打开单例可缩放的原生管理窗口。
+  - 内置 **跟随系统 / 浅色 / 深色** 三档外观切换，快捷面板与管理窗口共享同一状态源，双向实时同步。
+- **严苛节能、发热控制与零系统侵入**
+  - **零侵入**：绝不写入 `com.apple.dock` 系统偏好，绝不重启 `Dock` 进程，绝不调用私有锁屏 API；**完全离线、零联网请求、零遥测采集**。
+  - **智能停表与降帧**：睡眠、熄屏、会话切离、系统低电量模式、全屏应用或程序坞隐藏时自动暂停渲染与音乐轮询；接入 `ProcessInfo.thermalState`，机身偏热时自动临时降帧保护电池与无风扇机型。
+
+---
+
+## 📦 下载与安装
+
+### 方式一：下载预编译安装包（推荐，发布 Release 后可用）
+
+适用系统：**macOS 26.0 (Tahoe) 及以上**（Universal 通用二进制同时包含 `arm64` 与 `x86_64`）。
+
+1. 前往仓库右侧 **Releases** 下载最新的 `DockPaper-<version>-universal.zip`（或 `.dmg`）及 `SHA256SUMS.txt`。
+2. 解压后将 **`DockPaper.app`** 拖入 **`/Applications`（应用程序）** 文件夹并打开。
+
+> **首次打开安全提示说明（开源项目暂未申请 Apple Developer ID 付费公证）：**
+> - 若系统提示“无法验证开发者”，请前往 **系统设置 → 隐私与安全性**，滑到底部点击 **「仍要打开」**（不建议关闭系统全局 Gatekeeper）。
+> - 如需在终端核对安装包完整性与签名，可执行：
+>   ```bash
+>   shasum -a 256 -c SHA256SUMS.txt
+>   codesign --verify --deep --strict /Applications/DockPaper.app
+>   ```
+
+### 方式二：让 AI 助手帮你下载校验安装
+
+如果你使用 Codex、Antigravity 或 Claude Code，可直接复制下面这段安全提示词交给它执行：
+
+> 请帮我从 GitHub 仓库 `lyqqqq66666/DockPaper` 的最新 Release 安装 DockPaper：先检查我的 macOS 版本与芯片架构，下载最新的 universal 安装包与 `SHA256SUMS.txt`，校验 SHA-256 与 `codesign --verify --deep --strict`，确认无误后放入 `/Applications`；不要修改我的系统墙纸、程序坞偏好、屏保或关闭全局 Gatekeeper，如遇拦截请提示我到「系统设置 → 隐私与安全性」手动允许。
+
+### 方式三：从源码编译构建
+
+需要先安装支持 Swift 6 的 Xcode 或 Apple 官方命令行工具（`xcode-select --install`）：
+
+```bash
+# 1. 运行全量 8 组离屏与几何回归检查
+./test.sh
+
+# 2. 编译本机架构版本（默认 arm64，自动在本地目录完成严格签名）
+./build.sh
+
+# 或编译 Apple Silicon + Intel 双架构通用版本（Universal Binary）
+./build.sh --universal
+
+# 3. 启动应用（若旧版正在运行，请先从右上角菜单栏退出旧版）
+open DockPaper.app
+```
+
+> 注：若仓库位于「文稿 / 桌面 / iCloud 云盘」目录下，`build.sh` 会自动把真实签名产物放在 `~/Library/Developer/DockPaper/Builds/` 并在仓库根目录生成 `DockPaper.app` 软链接，避免云盘写入的 `FinderInfo` 扩展属性破坏 `codesign --strict` 校验。
+
+---
+
+## 🕹️ 使用与权限说明
+
+运行后屏幕右上角菜单栏会出现常驻爪印图标 **`🐾`**（若安装了 Ice / Bartender 等菜单栏折叠工具，展开折叠区即可看到，按住 `⌘` 可拖到常驻区）：
+
+- **左键点击 `🐾`**：打开液态玻璃快捷面板，调节雪量、暖灯、风向，触发抖雪/旋风，或进入伙伴、装饰、互动与壁纸子页。
+- **点击面板右上角四宫格 `⊞`（或右键菜单「打开管理窗口…」）**：打开管理中心，查看桌面与屏保双预览（支持悬停/点击原地播放）、切换浅色/深色外观、查看供电与热状态。
+- **启用「初雪橘猫」屏幕保护程序**：
+  1. 在管理窗口 **「锁屏与屏保」** 点击 **「安装到用户屏保目录」**；
+  2. 点击 **「打开系统设置」**，按路径前往 **`系统设置 → 墙纸 → 屏幕保护程序 → 自定义 → 其他 → 初雪橘猫`** 选中；
+  3. 选中后管理窗口会自动实时变为 **「已确认」**（首次更新缩略图若未刷新，完全退出并重开一次「系统设置」即可）。
+- **可选系统权限（按需授予，不授权也可正常使用核心功能）**：
+  - **辅助功能（可选）**：仅用于读取程序坞精确实时边界（显示为「自动」）；未授予时自动退回屏幕可用区与图标数智能「估算」模式，并支持手动微调。
+  - **自动化控制 Music（可选）**：仅在开启「连接 Apple 音乐」时请求，用于读取曲目封面与控制播放；未连接或音乐未运行时零轮询。
+
+---
+
+## 🧪 回归检查
+
+`./test.sh` 会在隔离临时目录以 `Swift 6` + `-warnings-as-errors` 编译并执行 8 组自动化检查（不会修改你的真实屏保目录、系统设置或触发音乐授权弹窗）：
+
+1. `OverlayChecks` — 生命周期优先级、睡眠/低电量/全屏/隐藏暂停与恢复
+2. `PanelChecks` — 浅色/深色/矮屏约束（`324 pt` 宽度与圆角玻璃图层不变量）
+3. `SnowSceneChecks` — SpriteKit 离屏像素采样、悬停局部融雪透明区与独立手势开关
+4. `TheaterChecks` — 角色漫步状态机、同侧礼貌避让与伙伴互动冷却
+5. `ThemeAndSaverChecks` — `paper.*` 偏好无损迁移、主题配对/回滚、macOS 26 屏保状态解析、供电策略、6 种 MacBook 屏幕窗口钳制与 `AppIcon.icns` 校验
+6. `WallpaperChecks` — WebKit 双配色渲染、无缝循环帧校验、多分辨率布局与 AppleScript 编译检查
+7. `WinterSettingsChecks` — 配置持久化迁移、内置美术资源完整性与四档村庄独立布局
+8. `WinterSnowTests` — 积雪高度图、上限钳制、横扫与融雪物理几何
+
+---
+
+## 📁 目录结构
+
+```text
+.
+├── AGENTS.md                        # AI 代理与协作者统一开发约束规范
+├── CONTRIBUTING.md                  # 版本开发、审查与固定回归 SOP
+├── Sources/
+│   ├── main.swift                   # 应用入口
+│   ├── AppDelegate.swift            # 菜单栏图标、液态玻璃悬浮面板与全局生命周期
+│   ├── AppConfig.swift              # 三层状态模型（用户意图 / 环境事实 / 有效运行状态）与外观模式
+│   ├── DockLocator.swift            # 程序坞边界自动定位（AX）与免权限估算回退
+│   ├── DockOverlayWindow.swift      # 点击穿透覆盖层、60Hz 悬停追踪与热状态自适应帧率
+│   ├── DockOverlayScene.swift       # SpriteKit 飘雪、局部融雪、底边薄雪与剧场渲染
+│   ├── DockTheaterController.swift  # 主角状态机、轮流访客与双向打雪仗编排
+│   ├── WinterVillage.swift          # 四档自适应冬日装饰布局引擎
+│   ├── WinterSettings.swift         # 伙伴、装饰与手势持久化模型
+│   ├── SnowPhysics.swift            # 雪花粒子、积雪高度图与风向物理
+│   ├── GroundSnow.swift             # 积雪边缘轮廓与前檐路径生成
+│   ├── ControlPanelView.swift       # 324pt 菜单栏快捷控制卡
+│   ├── PanelControls.swift          # 玻璃胶囊开关、滑杆、磁贴与触感按钮组件库
+│   ├── PanelCollections.swift       # 主角、伙伴与装饰选择器视图
+│   ├── PanelSettings.swift          # 互动手势与更多设置页
+│   ├── StudioWindowController.swift # 1060×720 单例可缩放管理窗口控制器
+│   ├── StudioView.swift             # 9 栏管理中心界面与悬停原地预览卡片
+│   ├── InlineVideoPreview.swift     # 原地静音循环 AVQueuePlayer 视频预览组件
+│   ├── Wallpaper.swift              # 主屏动态壁纸层、Apple 音乐桥接与动态轮询
+│   ├── ThemeCatalog.swift           # 稳定主题 ID、配对同步模式与 paper.* 偏好迁移
+│   ├── ScreenSaverManager.swift     # SnowKitten.saver 事务安装、回滚与 macOS 26 实时状态监听
+│   └── PowerMonitor.swift           # 供电来源（AC/电池）与热状态（thermalState）监测
+├── Saver/                           # 「初雪橘猫」(SnowKitten.saver) 屏保插件源码、缩略图与本地化
+├── Wallpaper/                       # 桌面动态壁纸 HTML5 Canvas 渲染器与分层美术资源
+├── assets/                          # 应用图标 AppIcon.icns 与 2.5D 角色/小镇精灵图资源
+├── Tests/                           # 8 组 Swift 6 自动化回归测试套件
+├── Tools/render_lock.py             # 屏保循环视频离线导出脚本
+├── docs/public/icon.png             # README 公开展示图标
+├── build.sh                         # 本地签名构建与 --universal 双架构打包脚本
+├── test.sh                          # 自动化测试执行脚本
+└── LICENSE                          # MIT 开源许可证
+```
+
+---
+
+## 📜 开源协议与致谢
+
+- 本项目采用 [MIT License](LICENSE) 开源。
+- 桌面与程序坞落雪交互参考了优秀的开源项目 [SnowTale](https://github.com/zeyu-snowtale/SnowTale)。
+- 菜单栏交互体验灵感参考自 Ice 与 frost。

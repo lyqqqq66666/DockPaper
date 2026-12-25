@@ -1,0 +1,637 @@
+<!doctype html><meta charset="utf-8" /><style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #254576;
+  }
+  #bg,
+  canvas {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  #bg {
+    background: center/cover url(mist.png);
+    animation: wave 26s ease-in-out alternate infinite;
+  }
+  .violet #bg {
+    filter: saturate(1.72) hue-rotate(21deg) brightness(0.89);
+  }
+  .violet #bg:after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(transparent 62%, #071d4580),
+      radial-gradient(ellipse at 25% 22%, #7547fe94, transparent 58%);
+  }
+  @keyframes wave {
+    from {
+      transform: scale(1.01);
+    }
+    to {
+      transform: scale(1.095) translate(1%, 1%);
+    }
+  }
+</style>
+<div id="bg"></div>
+<canvas width="1600" height="1000"></canvas>
+<script>
+  const canvas = document.querySelector("canvas"),
+    g = canvas.getContext("2d"),
+    cat = new Image(),
+    art = new Image();
+  cat.src = "cat.png";
+  const lids = new Image();
+  lids.src = "lids.png";
+  let info = { status: "音乐未连接" },
+    playing = false,
+    speed = 0,
+    angle = 0,
+    amount = 12;
+  const label = (v, n) =>
+    [...v].length > n ? [...v].slice(0, n - 1).join("") + "…" : v;
+  const { sin, cos, PI, exp } = Math,
+    tau = 2 * PI,
+    clamp = (x) => Math.max(0, Math.min(1, x)),
+    ease = (x) => clamp(x) ** 3 * (10 - 15 * clamp(x) + 6 * clamp(x) ** 2);
+  let seed = 20;
+  function random() {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  }
+  function disk(x, y, r, c) {
+    g.fillStyle = c;
+    g.beginPath();
+    g.arc(x, y, r, 0, tau);
+    g.fill();
+  }
+  function box(x, y, w, h, r, c, stroke, width = 1) {
+    g.beginPath();
+    g.roundRect(x, y, w, h, r);
+    g.fillStyle = c;
+    g.fill();
+    if (stroke) {
+      g.strokeStyle = stroke;
+      g.lineWidth = width;
+      g.stroke();
+    }
+  }
+  function line(x, y, a, b, w, c) {
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(a, b);
+    g.lineCap = "round";
+    g.lineWidth = w;
+    g.strokeStyle = c;
+    g.stroke();
+  }
+  function grad(x, y, a, b, ...colors) {
+    let v = g.createLinearGradient(x, y, a, b);
+    colors.forEach((c, i) => v.addColorStop(i / (colors.length - 1), c));
+    return v;
+  }
+  function halo(x, y, r, c) {
+    let v = g.createRadialGradient(x, y, 0, x, y, r);
+    v.addColorStop(0, c);
+    v.addColorStop(1, c.slice(0, 7) + "00");
+    disk(x, y, r, v);
+  }
+  function txt(
+    s,
+    x,
+    y,
+    z,
+    w = 500,
+    c = "#fff",
+    family = "-apple-system, sans-serif",
+  ) {
+    g.fillStyle = c;
+    g.font = w + " " + z + "px " + family;
+    g.textAlign = "center";
+    if (y === 179 || y === 201) {
+      let a = Array.from(s);
+      while (a.length && g.measureText(s).width > 254) {
+        a.pop();
+        s = a.join("") + "…";
+      }
+    }
+    g.fillText(s, x, y);
+  }
+  const snow = Array.from({ length: 880 }, () => [
+    random() * 1720,
+    random() * 1100,
+    random() ** 3,
+    random() * 6,
+  ]);
+  function flakes(t, front) {
+    for (let i = 0; i < (snow.length * amount) / 100; i++) {
+      let [x, y, d, p] = snow[i];
+      if (d > 0.86 !== front) continue;
+      x = ((x + sin((t * tau) / 10 + p) * (15 + 32 * d)) % 1720) - 60;
+      y = ((y + t * 110 + 7 * sin((t * tau) / 5 + p)) % 1100) - 50;
+      if (front) halo(x, y, 3 + d * 10, "#e6f6ff85");
+      else
+        disk(
+          x,
+          y,
+          0.75 + d * 3.6,
+          "rgba(239,250,255," +
+            (0.26 + 0.49 * d + 0.15 * sin(p + (t * tau) / 5)) +
+            ")",
+        );
+    }
+  }
+  function bank(x, y, w, h) {
+    g.save();
+    g.translate(x, y);
+    g.beginPath();
+    g.moveTo(0, 0);
+    for (let j = 0; j <= w; j += 2)
+      g.lineTo(
+        j,
+        -h *
+          (0.8 +
+            0.12 * sin(j * 0.07) +
+            0.1 * cos(j * 0.14) +
+            0.025 * sin(j * 1.1)) *
+          Math.min(1, Math.sqrt(Math.min(j, w - j) / 17)),
+      );
+    g.quadraticCurveTo(w + 6, 8, w - 16, 7);
+    for (let j = w - 16; j >= 10; j -= 2)
+      g.lineTo(j, 7 + 2 * sin(j * 0.08) + sin(j * 0.32));
+    g.quadraticCurveTo(-6, 7, 0, 0);
+    g.fillStyle = grad(0, -h, 0, 11, "#fff", "#e3f5ff", "#93b2ca");
+    g.fill();
+    g.restore();
+  }
+  function record(a) {
+    g.save();
+    g.translate(361, 150);
+    g.shadowColor = "#061225bb";
+    g.shadowBlur = 26;
+    g.shadowOffsetY = 14;
+    disk(0, 0, 143, "#0c0c14");
+    g.shadowColor = "transparent";
+    g.rotate(a);
+    let v = g.createConicGradient(0, 0, 0);
+    [
+      "#070912",
+      "#333746",
+      "#11121b",
+      "#08090d",
+      "#494752",
+      "#151724",
+      "#070912",
+      "#202432",
+      "#13131c",
+      "#11121a",
+      "#464652",
+      "#111119",
+      "#070912",
+    ].forEach((c, i) => v.addColorStop(i / 12, c));
+    disk(0, 0, 141, v);
+    for (let j = 51; j < 140; j += 2) {
+      g.beginPath();
+      g.arc(0, 0, j, 0, tau);
+      g.lineWidth = 0.8;
+      g.strokeStyle = j % 19 === 0 ? "#ffffff55" : "#ffffff1c";
+      g.stroke();
+    }
+    disk(0, 0, 48, "#e7c9a4");
+    disk(0, 0, 46, "#bc5867");
+    disk(0, 0, 38, "#f2b5aa");
+    txt("D  P", 0, -15, 13, 700, "#853744", "Georgia");
+    txt("SIDE  A", 0, 23, 8, 600, "#853744");
+    disk(0, 0, 6, "#353547");
+    disk(0, 0, 3, "#fbe8cd");
+    g.restore();
+    let m = grad(
+      458,
+      0,
+      497,
+      0,
+      "#786b64",
+      "#fff6df",
+      "#aca198",
+      "#ece2cf",
+      "#655950",
+    );
+    disk(488, 27, 21, m);
+    disk(488, 27, 15, "#484550");
+    disk(488, 27, 10, m);
+    g.save();
+    g.translate(488, 27);
+    g.rotate(-0.32 * (1 - speed));
+    for (let [c, w] of [
+      ["#33323c", 11],
+      ["#dbd2bf", 8],
+      ["#fff7e3", 3],
+    ]) {
+      line(0, 0, -15, 89, w, c);
+      line(-15, 89, -49, 133, w, c);
+    }
+    g.translate(-49, 133);
+    g.rotate(0.65);
+    box(-9, -8, 18, 34, 4, m);
+    box(-6, 18, 12, 8, 2, "#cf7781");
+    g.restore();
+  }
+  function cover() {
+    g.save();
+    box(
+      89,
+      33,
+      116,
+      116,
+      12,
+      grad(0, 30, 0, 150, "#253f69", "#ec958b", "#ffd49b"),
+    );
+    g.clip();
+    disk(161, 81, 19, "#fff3ce");
+    for (let k = 0; k < 3; k++) {
+      g.beginPath();
+      g.moveTo(89, 150);
+      for (let i = 0; i <= 116; i++)
+        g.lineTo(
+          89 + i,
+          96 + 17 * k + 11 * sin(i * 0.059 + k * 2) + 2 * cos(i * 0.34),
+        );
+      g.lineTo(205, 150);
+      g.fillStyle = ["#865978", "#453f63", "#192a46"][k];
+      g.fill();
+    }
+    for (let x of [101, 113, 189, 196]) {
+      for (let j = 0; j < 5; j++) {
+        g.fillStyle = "#172840";
+        g.beginPath();
+        g.moveTo(x, 94 + j * 6);
+        g.lineTo(x - 4 - j, 109 + j * 6);
+        g.lineTo(x + 4 + j, 109 + j * 6);
+        g.fill();
+      }
+    }
+    g.restore();
+  }
+  function player(a) {
+    halo(148, 293, 246, "#ffb57945");
+    record(a);
+    g.save();
+    g.shadowColor = "#09193080";
+    g.shadowBlur = 30;
+    g.shadowOffsetY = 16;
+    box(
+      0,
+      0,
+      294,
+      302,
+      32,
+      grad(0, 0, 290, 310, "#aac2d3", "#50677e", "#303f57", "#6e7f93"),
+      "#eee1cc",
+      2,
+    );
+    g.restore();
+    box(5, 5, 284, 292, 27, "#ffffff08", "#ffffff65");
+    if (art.naturalWidth) {
+      g.save();
+      box(89, 33, 116, 116, 12, "#345");
+      g.clip();
+      g.drawImage(art, 89, 33, 116, 116);
+      g.restore();
+    } else cover();
+    g.save();
+    g.beginPath();
+    g.rect(7, 151, 280, 64);
+    g.clip();
+    txt(label(info.title || "DockPaper", 18), 147, 179, 22, 600);
+    txt(label(info.artist || info.status, 24), 147, 201, 14, 400, "#ddeaff");
+    g.restore();
+    line(30, 223, 264, 223, 4, "#ffffff50");
+    let x = 30 + 234 * clamp((info.position || 0) / (info.duration || 1));
+    line(30, 223, x, 223, 4, "#ffdaba");
+    disk(x, 223, 5, "#fff");
+    if (!info.title) {
+      txt("♫", 147, 270, 28);
+      return;
+    }
+    for (let side of [-1, 1]) {
+      g.save();
+      g.translate(147 + side * 65, 262);
+      g.scale(side, 1);
+      g.fillStyle = "#fff5e9";
+      for (let x of [-11, 0]) {
+        g.beginPath();
+        g.moveTo(x, -8);
+        g.lineTo(x + 12, 0);
+        g.lineTo(x, 8);
+        g.fill();
+      }
+      g.restore();
+    }
+    disk(147, 262, 21, grad(130, 240, 167, 280, "#fff", "#d5c3ac", "#fff3d9"));
+    if (playing) {
+      for (let x of [140, 150]) box(x, 254, 4, 16, 1, "#344258");
+    } else txt("▶", 148, 269, 18, 600, "#344258");
+  }
+  // time, root inclination, middle bend, tip curl, depth foreshortening
+  const poses = [
+    [0, -0.12, -0.38, -1.55, 0.9],
+    [0.64, -0.16, -0.52, -1.62, 0.9],
+    [1.15, -0.21, -0.54, -0.52, 0.88],
+    [1.62, 0.025, -0.46, -1.31, 0.94],
+    [2.06, 0.12, -0.67, -2.5, 0.94],
+    [2.36, 0.04, -0.77, -2.38, 0.9],
+    [2.84, -0.25, -0.52, -0.81, 0.78],
+    [3.24, 0.04, -0.32, -1.44, 0.92],
+    [3.72, 0.2, 0.045, -0.15, 0.99],
+    [4.12, -0.02, 0.28, 1.17, 0.96],
+    [4.54, -0.08, 0.39, 1.56, 0.97],
+    [4.85, -0.045, 0.36, 1.47, 0.97],
+    [5.38, 0.12, -0.27, -0.68, 0.96],
+    [5.84, 0.18, -0.36, -1.86, 0.94],
+    [6.25, 0.06, -0.25, -1.42, 0.92],
+    [6.82, -0.08, -0.24, -0.48, 0.96],
+    [7.3, -0.11, -0.36, -0.56, 0.97],
+    [7.96, 0.07, -0.5, -1.94, 0.91],
+    [8.46, 0.1, -0.44, -1.83, 0.93],
+    [9.12, -0.07, -0.42, -1.43, 0.89],
+    [9.6, -0.11, -0.38, -1.53, 0.9],
+    [10, -0.12, -0.38, -1.55, 0.9],
+  ];
+  // Smooth periodic Hermite curve with a delayed response at the tip.
+  function pose(t, k) {
+    t = (t + 10) % 10;
+    const j = poses.findIndex((p) => p[0] > t),
+      a = poses[j - 1],
+      b = poses[j],
+      prev = poses[j - 2] || poses[poses.length - 2],
+      next = poses[j + 1] || poses[1];
+    const h = b[0] - a[0],
+      u = (t - a[0]) / h,
+      m = ((b[k] - prev[k]) * h) / (b[0] - prev[0] + (j === 1 ? 10 : 0)),
+      n =
+        ((next[k] - a[k]) * h) /
+        (next[0] - a[0] + (j === poses.length - 1 ? 10 : 0));
+    return (
+      a[k] +
+      (b[k] - a[k]) * u * u * (3 - 2 * u) +
+      u * (1 - u) * ((1 - u) * m - u * n)
+    );
+  }
+  function tail(t, desktop) {
+    const root = pose(t, 1),
+      mid = pose(t - 0.055, 2),
+      tip = pose(t - 0.12, 3),
+      depth = pose(t, 4);
+    // The paw stays planted. The hidden base of the tail shifts behind the ledge.
+    let x = desktop ? 51 : -39 + root * 22,
+      y = desktop ? 46 : 29;
+    if (desktop) {
+      for (let i = 0; i < 63; i++) {
+        const a = -1.32 + (1.32 + root) * ease(i / 63);
+        g.save();
+        g.translate(x, y);
+        g.rotate(a);
+        g.drawImage(
+          cat,
+          1194 - i * 0.41,
+          450 + i * 2.35,
+          292,
+          5,
+          -34,
+          -1.4,
+          68,
+          2.5,
+        );
+        g.restore();
+        x += sin(a);
+        y -= cos(a);
+      }
+    }
+    const step = (desktop ? 163 : 180) / 150;
+    for (let i = 0; i <= 150; i++) {
+      const f = i / 150;
+      const a =
+        root -
+        (desktop ? 0.18 : 0) * (1 - f) +
+        (mid - root) * ease(f / 0.62) +
+        (tip - mid) * ease((f - 0.47) / 0.45);
+      const bend = 1 - (1 - depth) * (0.7 + 0.3 * cos(a));
+      // Follow the centre line of the fur texture independently from the joints.
+      const sy = 598 - 3.82 * i,
+        cx = 1303 + 66 * sin(f * 2.85 + 0.22) - 25 * f;
+      g.save();
+      g.translate(x, y);
+      g.rotate(a);
+      g.drawImage(cat, cx - 146, sy, 292, 6, -34, -1.6, 68, 2.65);
+      g.restore();
+      x += step * sin(a) * bend;
+      y -= step * cos(a) * bend;
+    }
+  }
+  function gesture(t, begin, down, hold, up) {
+    return (
+      ease((t - begin) / down) * (1 - ease((t - begin - down - hold) / up))
+    );
+  }
+  const foreleg = new Image();
+  foreleg.src = "foreleg.png";
+
+  // The wrist rests on the ledge in both scenes.
+  function forepaw(lock, front) {
+    g.save();
+    g.translate(228, lock ? -15 : 0);
+    if (front) {
+      // Only toes hang over the edge. The forearm disappears behind it.
+      g.beginPath();
+      g.moveTo(-52, -12);
+      g.lineTo(28, -12);
+      g.bezierCurveTo(24, -3, 14, 1, 14, 9);
+      g.quadraticCurveTo(14, 20, 4, 27);
+      g.lineTo(0, 36);
+      g.lineTo(-52, 36);
+      g.closePath();
+      g.clip();
+      g.shadowColor = "rgba(23,33,54,0.32)";
+      g.shadowBlur = 8;
+      g.shadowOffsetY = 5;
+    } else {
+      g.beginPath();
+      g.moveTo(-50, -60);
+      g.lineTo(47, -60);
+      g.lineTo(47, -14);
+      g.quadraticCurveTo(47, -5, 39, 2);
+      g.lineTo(-50, 2);
+      g.closePath();
+      g.clip();
+    }
+    g.rotate(0.47);
+    g.drawImage(
+      foreleg,
+      -37,
+      -33,
+      foreleg.naturalWidth * 0.068,
+      foreleg.naturalHeight * 0.066,
+    );
+    g.restore();
+  }
+  function kitten(t, u) {
+    const cycle = t % 10;
+    const blink = Math.max(
+      gesture(cycle, 2.23, 0.205, 0.288, 0.29),
+      0.92 * gesture(cycle, 7.1, 0.143, 0.043, 0.244),
+    );
+    const breath = sin(t * tau * 0.3 - 0.6);
+    const attention = gesture(cycle, 3.18, 0.88, 1.18, 1.15);
+    // Paint the whole silhouette behind the actual ledge. The player and
+    // snowbank supply the occlusion, including the player's rounded corner.
+    tail(t, u);
+    g.save();
+    const nod = gesture(cycle, 2.22, 0.39, 0.12, 0.55);
+    const hx = 164 - 4 * attention;
+    const hy =
+      1.15 * breath + 3.2 * nod - 2.2 * attention;
+    const tilt =
+      0.046 * u -
+      0.053 * attention +
+      0.012 * sin(t * tau * 0.2) +
+      0.012 * nod;
+    g.translate(hx, hy);
+    g.rotate(tilt);
+    g.scale(0.233, 0.233);
+    g.translate(-590, -838);
+    g.drawImage(cat, 0, 0, 1140, 1000, 0, 0, 1140, 1000);
+    if (blink > 0) eyelids(blink);
+    g.restore();
+  }
+  const lidCanvas = document.createElement("canvas");
+  lidCanvas.width = lidCanvas.height = 320;
+  const lc = lidCanvas.getContext("2d");
+  const fade = lc.createRadialGradient(160, 160, 101, 160, 160, 149);
+  fade.addColorStop(0, "black");
+  fade.addColorStop(1, "transparent");
+  function eyelids(blink) {
+    if (!lids.naturalWidth) return;
+    for (const cx of [423, 790]) {
+      const open = 1 - blink;
+      lc.clearRect(0, 0, 320, 320);
+      lc.save();
+      lc.translate(160, 160);
+      const sx = cx > 600 ? 789 : 423;
+      // Use a continuous feathered patch of fur. The aperture reveals the
+      // unmodified eye below. Keep the closed lid seam only at full closure.
+      lc.drawImage(lids, sx - 160, 362, 320, 320, -160, -160, 320, 320);
+      if (cx > 600) lc.scale(-1, 1);
+      if (open > 0) {
+        const top = 33 - 155 * open,
+          bot = 31 + 91 * open;
+        lc.beginPath();
+        lc.moveTo(-89, 12);
+        lc.bezierCurveTo(-74, top + 1, 60, top - 9, 89, 31);
+        lc.bezierCurveTo(60, bot - 9, -74, bot + 1, -89, 12);
+        lc.closePath();
+        lc.fillStyle = "black";
+        lc.globalCompositeOperation = "destination-out";
+        lc.fill();
+        lc.globalCompositeOperation = "source-over";
+        const lash = lc.createLinearGradient(-90, 0, 90, 0);
+        lash.addColorStop(0, "#3c201100");
+        lash.addColorStop(0.24, "#3c2011b5");
+        lash.addColorStop(0.76, "#3c2011b5");
+        lash.addColorStop(1, "#3c201100");
+        lc.strokeStyle = lash;
+        lc.globalAlpha = ease(open / 0.18);
+        lc.lineWidth = 7;
+        lc.beginPath();
+        lc.moveTo(-89, 12);
+        lc.bezierCurveTo(-74, top + 1, 60, top - 9, 89, 31);
+        lc.stroke();
+      }
+      lc.restore();
+      lc.globalCompositeOperation = "destination-in";
+      lc.fillStyle = fade;
+      lc.fillRect(0, 0, 320, 320);
+      lc.globalCompositeOperation = "source-over";
+      g.save();
+      g.globalAlpha = ease(blink / 0.22);
+      g.drawImage(lidCanvas, cx - 160, 362);
+      g.restore();
+    }
+  }
+  function render(t, lock, x = 200, y = 375, z = 1.23, show = true) {
+    g.clearRect(0, 0, innerWidth, innerHeight);
+    if (lock) {
+      t %= 10;
+      g.fillStyle = grad(0, 0, 0, 1000, "#376591", "#82b4dd", "#c9e7fa");
+      g.fillRect(0, 0, 1600, 1000);
+      halo(780, 535, 690, "#c1e3ff9c");
+      flakes(t, false);
+      x = 434;
+      y = 732;
+      z = 2.34;
+    }
+    if (!show && !lock) return;
+    g.save();
+    g.translate(x, y);
+    g.scale(z, z);
+    kitten(t, lock ? 0 : 1);
+    forepaw(lock, false);
+    if (lock) {
+      box(
+        -1450,
+        -8,
+        3300,
+        700,
+        0,
+        grad(0, -10, 0, 154, "#f0faff", "#b0d0eb", "#7fa8d3"),
+      );
+      bank(-1110, -10, 2500, 7);
+    } else player(angle);
+    forepaw(lock, true);
+    g.restore();
+  }
+  let cachedArt = "",
+    timer,
+    elapsed = 0,
+    last = 0;
+  function sync(options) {
+    clearInterval(timer);
+    const { purple, active, lock, x, y, z, show, motion, track } = options;
+    document.body.classList.toggle("violet", purple);
+    document.querySelector("#bg").style.animationPlayState =
+      active && motion ? "running" : "paused";
+    info = track;
+    playing = !!track.playing;
+    art.onload = active ? tick : null;
+    if (track.art !== undefined && track.art !== cachedArt) {
+      cachedArt = track.art;
+      if (track.art) art.src = "data:image/jpeg;base64," + track.art;
+      else art.removeAttribute("src");
+    }
+    last = performance.now();
+    function tick() {
+      let now = performance.now(),
+        dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      elapsed += dt;
+      if (motion) {
+        speed += ((playing ? 1 : 0) - speed) * dt * 5;
+        angle += speed * dt * 0.72;
+      } else speed = Number(playing);
+      if (
+        canvas.width !== innerWidth * devicePixelRatio ||
+        canvas.height !== innerHeight * devicePixelRatio
+      ) {
+        canvas.width = innerWidth * devicePixelRatio;
+        canvas.height = innerHeight * devicePixelRatio;
+      }
+      g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+      render(motion ? elapsed : 0, lock, x, y, z, show);
+    }
+    if (active) {
+      tick();
+      if (motion && (show || lock)) timer = setInterval(tick, 1000 / 30);
+    }
+  }
+</script>

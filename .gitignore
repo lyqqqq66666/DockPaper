@@ -1,0 +1,23 @@
+# Build outputs
+build/
+.worktrees/
+DockPaper.app
+*.dmg
+*.zip
+
+# Local-only internal docs, reviews, prototypes, private screenshots & QA captures
+# (Kept intact on disk; excluded from GitHub to keep the repo clean & protect privacy)
+DockPaper-需求文档-PRD.md
+docs/*
+!docs/public/
+
+# macOS & Editor
+.DS_Store
+*.swp
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj/xcuserdata/
+
+# Local iterations and demo videos. Runtime assets live in Wallpaper/.
+/Wallpapers/
