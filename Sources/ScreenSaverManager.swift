@@ -16,7 +16,7 @@ enum ScreenSaverStatus: Equatable, Sendable {
         case .outdated: return "版本过旧"
         case .pendingSelection: return "待系统选择"
         case .unverifiable: return "待确认"
-        case .confirmed: return "已确认"
+        case .confirmed: return "系统已选"
         case .failed: return "失败"
         }
     }
@@ -24,7 +24,7 @@ enum ScreenSaverStatus: Equatable, Sendable {
     var detailText: String {
         switch self {
         case .notInstalled:
-            return "应用已内置 SnowKitten.saver，但尚未安装到当前用户的屏幕保护程序目录。"
+            return "应用已内置「初雪橘猫」，但尚未安装到当前用户的屏幕保护程序目录。"
         case .outdated(let installed, let bundled):
             return "已安装版本（\(installed)）与当前应用内置版本（\(bundled)）不一致，建议更新。"
         case .pendingSelection:
@@ -32,7 +32,7 @@ enum ScreenSaverStatus: Equatable, Sendable {
         case .unverifiable(let reason):
             return "已安装最新版本，但无法可靠确认系统当前是否选中：\(reason)"
         case .confirmed:
-            return "已自动确认「初雪橘猫」为当前系统屏保。系统密码界面与解锁过渡仍由 macOS 接管。"
+            return "系统已选中「初雪橘猫」。实际播放和锁屏背景需分别查看。"
         case .failed(let message):
             return message
         }
@@ -65,6 +65,10 @@ struct SaverInstallPaths: Sendable {
     let backupDir: URL
 
     var userInstalledSaverURL: URL {
+        userScreenSaversDir.appendingPathComponent("初雪橘猫.saver", isDirectory: true)
+    }
+
+    var legacyURL: URL {
         userScreenSaversDir.appendingPathComponent("SnowKitten.saver", isDirectory: true)
     }
 
@@ -103,7 +107,12 @@ final class ScreenSaverManager: ObservableObject {
 
     private let paths: SaverInstallPaths
     private let selectionProbe: (URL) -> SaverSelectionProbeResult
-    private var lastBackupURL: URL?
+    private struct Installation {
+        let previous: URL?
+        let backup: URL?
+        let installed: SaverBundleMetadata
+    }
+    private var undo: Installation?
     private var storeWatcher: DispatchSourceFileSystemObject?
     private var storeDirFD: Int32 = -1
     private var pendingRefresh: DispatchWorkItem?
@@ -164,13 +173,15 @@ final class ScreenSaverManager: ObservableObject {
         let fm = FileManager.default
         bundledMetadata = paths.bundledSaverURL.flatMap(Self.readMetadata(from:))
 
-        let targetURL: URL?
-        if fm.fileExists(atPath: paths.userInstalledSaverURL.path) {
-            targetURL = paths.userInstalledSaverURL
-        } else if fm.fileExists(atPath: paths.systemInstalledSaverURL.path) {
-            targetURL = paths.systemInstalledSaverURL
-        } else {
-            targetURL = nil
+        let local = [paths.userInstalledSaverURL, paths.legacyURL].filter { fm.fileExists(atPath: $0.path) }
+        let targetURL = local.first ?? [paths.systemInstalledSaverURL,
+            paths.systemScreenSaversDir.appendingPathComponent("初雪橘猫.saver")]
+            .first { fm.fileExists(atPath: $0.path) }
+        if local.count > 1 {
+            installedPath = local.first
+            installedMetadata = nil
+            status = .failed("检测到中英文两个副本。请在访达核对后只保留一个。")
+            return
         }
 
         installedPath = targetURL
@@ -182,7 +193,7 @@ final class ScreenSaverManager: ObservableObject {
 
         guard let installed = Self.readMetadata(from: targetURL) else {
             installedMetadata = nil
-            status = .failed("检测到已安装的 SnowKitten.saver，但无法读取版本信息，建议重新安装。")
+            status = .failed("无法读取屏保版本，请在访达检查已安装的副本。")
             return
         }
         installedMetadata = installed
@@ -202,91 +213,86 @@ final class ScreenSaverManager: ObservableObject {
         }
     }
 
-    /// Transactional user-scoped install (`~/Library/Screen Savers/SnowKitten.saver`, zero sudo).
-    /// Backs up any existing copy so cancellation or failure can roll back cleanly.
+    // Stage and verify the new bundle before moving an existing installation.
     @discardableResult
     func installOrUpdate() -> Bool {
-        guard let bundledURL = paths.bundledSaverURL else {
-            status = .failed("当前应用内未找到 SnowKitten.saver，请先运行 ./build.sh 重新构建。")
-            lastActionMessage = "安装失败：缺少内置屏保文件。"
-            return false
-        }
-
         let fm = FileManager.default
-        var backupURL: URL?
+        let dest = paths.userInstalledSaverURL
+        let existing = [dest, paths.legacyURL].filter { fm.fileExists(atPath: $0.path) }
+        guard existing.count <= 1, let source = paths.bundledSaverURL,
+              let expected = Self.readMetadata(from: source),
+              expected.bundleID == "dev.dockpaper.snowkitten", (expected.movieBytes ?? 0) > 0,
+              existing.allSatisfy({ Self.readMetadata(from: $0)?.bundleID == expected.bundleID })
+        else { return failure("请核对内置资源和已安装的副本，未替换任何文件。") }
+
+        let work = paths.backupDir.appendingPathComponent(UUID().uuidString)
+        let stage = work.appendingPathComponent("Staged.saver")
+        let backup = work.appendingPathComponent("Previous.saver")
+        var moved = false
         do {
             try fm.createDirectory(at: paths.userScreenSaversDir, withIntermediateDirectories: true)
-            try fm.createDirectory(at: paths.backupDir, withIntermediateDirectories: true)
-
-            let dest = paths.userInstalledSaverURL
-            if fm.fileExists(atPath: dest.path) {
-                let candidate = paths.backupDir.appendingPathComponent("SnowKitten-backup-\(Int(Date().timeIntervalSince1970)).saver")
-                if fm.fileExists(atPath: candidate.path) { try fm.removeItem(at: candidate) }
-                try fm.copyItem(at: dest, to: candidate)
-                backupURL = candidate
-                try fm.removeItem(at: dest)
+            try fm.createDirectory(at: work, withIntermediateDirectories: true)
+            try fm.copyItem(at: source, to: stage)
+            guard Self.readMetadata(from: stage) == expected else { throw CocoaError(.fileReadCorruptFile) }
+            if let original = existing.first {
+                try fm.moveItem(at: original, to: backup)
+                moved = true
             }
-
-            try fm.copyItem(at: bundledURL, to: dest)
-            guard Self.readMetadata(from: dest) != nil else {
-                throw NSError(domain: "DockPaper.Saver", code: 2, userInfo: [NSLocalizedDescriptionKey: "复制后的屏保元数据不完整"])
-            }
-
-            if let backupURL {
-                if let old = lastBackupURL, old != backupURL, fm.fileExists(atPath: old.path) {
-                    try? fm.removeItem(at: old)
-                }
-                lastBackupURL = backupURL
-                canRollbackInstall = true
-            } else {
-                lastBackupURL = nil
-                canRollbackInstall = true
-            }
-
+            try fm.moveItem(at: stage, to: dest)
+            undo = Installation(previous: existing.first, backup: moved ? backup : nil, installed: expected)
+            canRollbackInstall = true
             refreshStatus()
-            lastActionMessage = "已安装到用户屏保目录。请到「系统设置 → 墙纸 → 屏幕保护程序 → 自定义 → 其他」选择「初雪橘猫」，选中后这里会自动刷新。"
+            lastActionMessage = "已安装「初雪橘猫」。请在系统设置中核对选择，旧版升级后可能需要重新选中。"
             return true
         } catch {
-            // Roll back immediately if replacement failed.
-            let dest = paths.userInstalledSaverURL
-            if fm.fileExists(atPath: dest.path) { try? fm.removeItem(at: dest) }
-            if let backupURL, fm.fileExists(atPath: backupURL.path) {
-                try? fm.copyItem(at: backupURL, to: dest)
-                try? fm.removeItem(at: backupURL)
+            try? fm.removeItem(at: stage)
+            if moved, let original = existing.first {
+                do { try fm.moveItem(at: backup, to: original) }
+                catch { return failure("安装中断，原件保留在 " + backup.path) }
             }
-            status = .failed("安装失败：\(error.localizedDescription)")
-            lastActionMessage = "安装失败，已尽量恢复原状态。"
-            return false
+            return failure("安装失败，原有副本未替换。" + error.localizedDescription)
         }
     }
 
-    /// Reverts the last install/update (restores previous copy if present, otherwise removes newly installed copy).
+    private func failure(_ message: String) -> Bool {
+        lastActionMessage = message
+        status = .failed(message)
+        return false
+    }
+
     @discardableResult
     func rollbackLastInstall() -> Bool {
+        guard let undo else { return false }
         let fm = FileManager.default
         let dest = paths.userInstalledSaverURL
+        guard Self.readMetadata(from: dest) == undo.installed,
+              !fm.fileExists(atPath: paths.legacyURL.path) else {
+            return failure("屏保已被其他操作更改，未覆盖当前副本。")
+        }
+        let held = paths.backupDir.appendingPathComponent(UUID().uuidString)
         do {
-            if let backupURL = lastBackupURL, fm.fileExists(atPath: backupURL.path) {
-                if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
-                try fm.copyItem(at: backupURL, to: dest)
-                try? fm.removeItem(at: backupURL)
-                lastBackupURL = nil
-                canRollbackInstall = false
-                refreshStatus()
-                lastActionMessage = "已恢复安装前的旧版屏保副本。"
-                return true
-            }
-            if fm.fileExists(atPath: dest.path) {
+            if let backup = undo.backup, let original = undo.previous {
+                guard Self.readMetadata(from: backup)?.bundleID == undo.installed.bundleID else {
+                    return failure("找不到完整的旧版备份，已保留当前副本。")
+                }
+                try fm.moveItem(at: dest, to: held)
+                do { try fm.moveItem(at: backup, to: original) }
+                catch {
+                    do { try fm.moveItem(at: held, to: dest) }
+                    catch { return failure("撤回中断，当前副本保留在 " + held.path) }
+                    throw error
+                }
+                try? fm.removeItem(at: held)
+            } else {
                 try fm.removeItem(at: dest)
             }
+            self.undo = nil
             canRollbackInstall = false
             refreshStatus()
-            lastActionMessage = "已撤回本次安装的 SnowKitten.saver。"
+            lastActionMessage = "已撤回本次安装，请重新核对系统的屏保选择。"
             return true
         } catch {
-            status = .failed("撤回失败：\(error.localizedDescription)")
-            lastActionMessage = "撤回失败，请手动检查 ~/Library/Screen Savers。"
-            return false
+            return failure("撤回失败。" + error.localizedDescription)
         }
     }
 
@@ -428,17 +434,14 @@ final class ScreenSaverManager: ObservableObject {
                let cfg = try? PropertyListSerialization.propertyList(from: cfgData, format: nil) as? [String: Any],
                let module = cfg["module"] as? [String: Any],
                let relative = module["relative"] as? String {
-                if let url = URL(string: relative) {
+                if let url = URL(string: relative), url.isFileURL {
                     let chosenPath = url.standardizedFileURL.path
-                    if chosenPath == targetPath || url.lastPathComponent == installedURL.lastPathComponent {
+                    if chosenPath == targetPath {
                         return .selected
                     }
                     return .notSelected
                 }
-                if relative.contains("SnowKitten.saver") {
-                    return .selected
-                }
-                return .notSelected
+                return .unverifiable(reason: "无法解析屏保路径。")
             }
         }
 
@@ -457,10 +460,10 @@ final class ScreenSaverManager: ObservableObject {
            let module = defs.dictionary(forKey: "moduleDict") {
             let name = (module["moduleName"] as? String) ?? ""
             let path = (module["path"] as? String) ?? ""
-            if name == "SnowKitten" || name == "初雪橘猫" || path == installedURL.path {
+            if path == installedURL.path {
                 return .selected
             }
-            if !name.isEmpty || !path.isEmpty {
+            if !path.isEmpty || (!name.isEmpty && name != "SnowKitten" && name != "初雪橘猫") {
                 return .notSelected
             }
         }

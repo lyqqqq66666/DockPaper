@@ -6,8 +6,23 @@ final class SnowKitten: ScreenSaverView {
   private var player: AVQueuePlayer?
   private var loop: AVPlayerLooper?
   private var surface: AVPlayerLayer?
+  // Some hosts draw the preview before calling startAnimation.
+  private lazy var poster = Bundle(for: SnowKitten.self)
+    .url(forResource: "LockStill", withExtension: "png").flatMap(NSImage.init(contentsOf:))
+
+  override func draw(_ dirtyRect: NSRect) {
+    super.draw(dirtyRect)
+    guard let poster, bounds.width > 0, bounds.height > 0 else { return }
+    let scale = max(bounds.width / poster.size.width, bounds.height / poster.size.height)
+    let size = CGSize(width: poster.size.width * scale, height: poster.size.height * scale)
+    poster.draw(in: CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2,
+                           width: size.width, height: size.height))
+  }
+
   override func startAnimation() {
     super.startAnimation()
+    needsDisplay = true
+    if isPreview && bounds.width <= 240 && poster != nil { return }
     guard player == nil,
       let url = Bundle(for: SnowKitten.self).url(forResource: "Lock", withExtension: "mp4")
     else { return }

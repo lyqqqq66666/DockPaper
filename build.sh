@@ -12,7 +12,7 @@ CONTENTS_DIR="${STAGE_BUNDLE}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 MIN_MACOS="${MIN_MACOS:-26.0}"
-APP_VERSION="0.5.0"
+APP_VERSION="0.6.0"
 UNIVERSAL=false
 MAKE_DMG=false
 for arg in "$@"; do
@@ -79,7 +79,7 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
   <key>CFBundleShortVersionString</key>
   <string>${APP_VERSION}</string>
   <key>CFBundleVersion</key>
-  <string>8</string>
+  <string>9</string>
   <key>LSMinimumSystemVersion</key>
   <string>${MIN_MACOS}</string>
   <key>NSAppleEventsUsageDescription</key>
@@ -98,7 +98,7 @@ cp -R Wallpaper "$RESOURCES_DIR/"
 saver="$RESOURCES_DIR/SnowKitten.saver/Contents"
 mkdir -p "$saver/MacOS" "$saver/Resources"
 cp Saver/Info.plist "$saver/"
-cp Saver/thumbnail.png Saver/thumbnail@2x.png Saver/preview.png "$saver/Resources/"
+cp Saver/LockStill.png Saver/thumbnail.png Saver/thumbnail@2x.png Saver/preview.png "$saver/Resources/"
 if [ -d "Saver/zh_CN.lproj" ]; then
   cp -R Saver/zh_CN.lproj "$saver/Resources/"
 fi
