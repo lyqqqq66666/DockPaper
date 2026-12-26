@@ -410,7 +410,7 @@ final class ScreenSaverManager: ObservableObject {
         wallpaperStoreDirURL.appendingPathComponent("Index.plist", isDirectory: false)
     }
 
-    /// Parses macOS 14–26 `com.apple.wallpaper/Store/Index.plist` cleanly (read-only, zero private APIs).
+    /// Parses macOS 14–27 `com.apple.wallpaper/Store/Index.plist` cleanly (read-only, zero private APIs).
     /// Returns `nil` when the plist is absent or has an unrecognized schema so callers can fall back honestly.
     nonisolated static func parseWallpaperStoreSelection(
         data: Data,
@@ -421,42 +421,60 @@ final class ScreenSaverManager: ObservableObject {
         }
 
         let targetPath = installedURL.standardizedFileURL.path
-        let sections: [String] = ["AllSpacesAndDisplays", "SystemDefault"]
-        var sawIdleSection = false
-
-        for key in sections {
-            guard let section = root[key] as? [String: Any],
-                  let idle = section["Idle"] as? [String: Any],
-                  let content = idle["Content"] as? [String: Any],
-                  let choices = content["Choices"] as? [[String: Any]],
-                  let first = choices.first,
-                  let provider = first["Provider"] as? String else {
-                continue
+        // macOS 27 keeps global, per-Space and per-display choices together.
+        // No public identifier ties a Space to this window, so require agreement.
+        let unknown = SaverSelectionProbeResult.unverifiable(reason: "请在系统设置中确认选中的是「初雪橘猫」。")
+        var results: [SaverSelectionProbeResult] = []
+        func inspect(_ section: [String: Any]) {
+            guard let idle = section["Idle"] else { return }
+            guard let values = idle as? [String: Any],
+                  let content = values["Content"] as? [String: Any],
+                  content["Shuffle"] == nil || content["Shuffle"] as? String == "$null",
+                  let choices = content["Choices"] as? [[String: Any]], choices.count == 1,
+                  let choice = choices.first,
+                  let provider = choice["Provider"] as? String else {
+                results.append(unknown)
+                return
             }
-            sawIdleSection = true
             guard provider == "com.apple.wallpaper.choice.screen-saver" else {
-                return .notSelected
+                results.append(provider.hasPrefix("com.apple.wallpaper.choice.") ? .notSelected : unknown)
+                return
             }
-            if let cfgData = first["Configuration"] as? Data,
-               !cfgData.isEmpty,
-               let cfg = try? PropertyListSerialization.propertyList(from: cfgData, format: nil) as? [String: Any],
-               let module = cfg["module"] as? [String: Any],
-               let relative = module["relative"] as? String {
-                if let url = URL(string: relative), url.isFileURL {
-                    let chosenPath = url.standardizedFileURL.path
-                    if chosenPath == targetPath {
-                        return .selected
-                    }
-                    return .notSelected
-                }
-                return .unverifiable(reason: "请在系统设置中确认选中的是「初雪橘猫」。")
+            guard let data = choice["Configuration"] as? Data,
+                  let config = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+                  let module = config["module"] as? [String: Any],
+                  let relative = module["relative"] as? String,
+                  let url = URL(string: relative), url.isFileURL else {
+                results.append(unknown)
+                return
+            }
+            results.append(url.standardizedFileURL.path == targetPath ? .selected : .notSelected)
+        }
+        func inspectDisplays(_ container: [String: Any]) {
+            if let displays = container["Displays"] as? [String: [String: Any]] {
+                for display in displays.values { inspect(display) }
             }
         }
-
-        return sawIdleSection ? .unverifiable(reason: "请在系统设置中确认选中的是「初雪橘猫」。") : nil
+        for key in ["AllSpacesAndDisplays", "SystemDefault"] {
+            if let global = root[key] as? [String: Any] { inspect(global) }
+        }
+        inspectDisplays(root)
+        if let spaces = root["Spaces"] as? [String: [String: Any]] {
+            for space in spaces.values {
+                inspect(space)
+                if let fallback = space["Default"] as? [String: Any] { inspect(fallback) }
+                inspectDisplays(space)
+            }
+        }
+        guard let first = results.first else { return nil }
+        if results.contains(unknown) { return unknown }
+        guard results.allSatisfy({ $0 == first }) else {
+            return .unverifiable(reason: "各桌面或显示器的屏保设置不一致，请在系统设置中核对。")
+        }
+        return first
     }
 
-    /// Reads macOS 14–26 Wallpaper Store `Index.plist` first, then falls back to legacy `com.apple.screensaver`.
+    /// Reads macOS 14–27 Wallpaper Store `Index.plist` first, then falls back to legacy `com.apple.screensaver`.
     /// Returns `.unverifiable` honestly if neither source can confirm the selected screen saver.
     nonisolated static func defaultSelectionProbe(installedURL: URL) -> SaverSelectionProbeResult {
         if let data = try? Data(contentsOf: wallpaperStoreIndexURL),

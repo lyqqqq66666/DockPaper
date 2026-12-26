@@ -342,6 +342,32 @@ enum ThemeAndSaverChecks {
         )
         precondition(ScreenSaverManager.parseWallpaperStoreSelection(data: otherSaver, installedURL: installed) == .notSelected)
 
+        // macOS 27.3.1 stores the Chinese module URL in multiple scopes.
+        let cat = URL(fileURLWithPath: "/tmp/初雪橘猫.saver")
+        func section(_ url: URL) throws -> [String: Any] {
+            let data = try indexPlist(provider: "com.apple.wallpaper.choice.screen-saver",
+                                      relative: url.absoluteString)
+            let root = try PropertyListSerialization.propertyList(from: data, format: nil) as! [String: Any]
+            return root["AllSpacesAndDisplays"] as! [String: Any]
+        }
+        func probe(_ store: [String: Any]) throws -> SaverSelectionProbeResult? {
+            let data = try PropertyListSerialization.data(fromPropertyList: store, format: .binary, options: 0)
+            return ScreenSaverManager.parseWallpaperStoreSelection(data: data, installedURL: cat)
+        }
+        let chosen = try section(cat)
+        var store: [String: Any] = ["Spaces": ["A": ["Default": chosen, "Displays": ["one": chosen]]]]
+        let scoped = try probe(store)
+        precondition(scoped == .selected)
+        store["AllSpacesAndDisplays"] = chosen
+        store["SystemDefault"] = chosen
+        store["Displays"] = ["one": chosen]
+        let consistent = try probe(store)
+        precondition(consistent == .selected)
+        store["Spaces"] = ["B": ["Displays": ["two": try section(installed)]]]
+        guard case .unverifiable = try probe(store) else { fatalError("Conflicting Space selection") }
+        store["Spaces"] = ["B": ["Default": ["Idle": ["Content": ["Choices": []]]]]]
+        guard case .unverifiable = try probe(store) else { fatalError("Ambiguous Space selection") }
+
         let nonSaver = try indexPlist(provider: "com.apple.wallpaper.choice.aerials", relative: nil)
         precondition(ScreenSaverManager.parseWallpaperStoreSelection(data: nonSaver, installedURL: installed) == .notSelected)
 
