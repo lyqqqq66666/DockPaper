@@ -41,7 +41,7 @@ struct ThemeEntry: Identifiable, Equatable, Sendable {
     }
 
     var pairingLabel: String {
-        hasPairedSaver ? "含桌面与雪地猫咪屏保" : "仅桌面壁纸（无配套屏保）"
+        hasPairedSaver ? "含「初雪橘猫」屏保" : "仅含桌面壁纸"
     }
 }
 
@@ -51,13 +51,13 @@ enum ThemeCatalog {
             id: .firstSnow,
             version: "1.0.0",
             displayName: "初雪",
-            shortSummary: "雾蓝桌面 · 配套雪地猫咪屏保",
+            shortSummary: "雾蓝桌面 · 配套「初雪橘猫」屏保",
             description: "雾蓝桌面配套「初雪橘猫」屏保。系统墙纸可独立应用或恢复。",
             paletteHex: ["#376591", "#82B4DD", "#C9E7FA"],
             isPurpleDesktop: false,
             pairedSaverID: "dev.dockpaper.snowkitten",
             minMacOS: "26.0",
-            supportedArchs: ["arm64", "x86_64（待实测）"],
+            supportedArchs: ["arm64", "x86_64"],
             isImplemented: true,
             thumbnailResource: "mist"
         ),
@@ -65,13 +65,13 @@ enum ThemeCatalog {
             id: .violetMist,
             version: "1.0.0",
             displayName: "蓝紫",
-            shortSummary: "单选桌面 · 无配套屏保",
-            description: "同构图蓝紫光晕桌面主题，目前仅提供桌面层，没有配套屏保。应用时不会静默覆盖你原有的屏保。",
+            shortSummary: "蓝紫光晕 · 仅含桌面壁纸",
+            description: "蓝紫色的光晕铺满桌面。应用后保留当前屏保。",
             paletteHex: ["#254576", "#7547FE", "#8FA8FF"],
             isPurpleDesktop: true,
             pairedSaverID: nil,
             minMacOS: "26.0",
-            supportedArchs: ["arm64", "x86_64（待实测）"],
+            supportedArchs: ["arm64", "x86_64"],
             isImplemented: true,
             thumbnailResource: "mist"
         ),
@@ -217,7 +217,7 @@ final class ThemeStore: ObservableObject {
                 preferences.saverTheme = id
             } else {
                 preferences.pairingMode = .independent
-                notice = "「\(entry.displayName)」无配套屏保，已仅切换桌面并切回分开设置，未覆盖屏保。"
+                notice = "「\(entry.displayName)」没有配套屏保，已切换桌面并保留当前屏保。"
             }
         }
         lastNotice = notice
@@ -253,7 +253,7 @@ final class ThemeStore: ObservableObject {
         preferences.desktopTheme = id
         preferences.saverTheme = id
         preferences.pairingMode = .synced
-        let notice = "已应用「\(entry.displayName)」桌面配对。若系统尚未选中雪地猫咪屏保，请按指引安装并选择。"
+        let notice = "已应用「\(entry.displayName)」桌面配对。若系统尚未选中「初雪橘猫」屏保，请按指引安装并选择。"
         lastNotice = notice
         lastRollbackSnapshot = snapshot
         return ThemeApplyResult(

@@ -162,7 +162,7 @@ final class SystemWallpaperManager: ObservableObject {
         hasConflict = false
         guard let now else { explanation = "无法读取当前墙纸或显示选项，仅供预览。"; return }
         if fm.fileExists(atPath: journal.path) {
-            guard let saved = try? receipt() else { explanation = "恢复记录损坏，已停止写入。"; return }
+            guard let saved = try? receipt() else { explanation = "无法读取墙纸备份，当前墙纸未更改。"; return }
             guard saved.original.display == now.display, saved.target(in: root) == now.url else {
                 hasConflict = true
                 explanation = "当前桌面或墙纸已更改。已保留新选择和原备份，请切回应用时的桌面。"
@@ -176,7 +176,7 @@ final class SystemWallpaperManager: ObservableObject {
         } else if (!now.restorable && !now.isSystemAerial) || now.url.path.hasPrefix(root.path + "/") {
             explanation = "暂时无法备份这张墙纸。请先在系统设置中选择单张 JPG 或 PNG。"
         } else if poster.flatMap({ NSImage(contentsOf: $0) }) == nil {
-            explanation = "缺少初雪橘猫静帧。"
+            explanation = "找不到「初雪橘猫」墙纸。"
         } else {
             explanation = ""
         }

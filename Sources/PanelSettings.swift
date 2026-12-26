@@ -158,7 +158,7 @@ extension ControlPanelView {
             offsetSlider("宽度", $config.manualWidthOffset, 220)
             offsetSlider("垂直", $config.manualYOffset, 24)
             HStack {
-                GlassCheckbox(title: "定位参考框", isOn: $config.showDebugFrame, reduceMotion: reduceMotion)
+                GlassCheckbox(title: "显示定位辅助线", isOn: $config.showDebugFrame, reduceMotion: reduceMotion)
                 Spacer()
                 Button("重置微调") { config.resetOffsets() }.buttonStyle(.link)
             }

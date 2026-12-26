@@ -496,23 +496,23 @@ struct PaperSettings: View {
       HStack {
         Text("屏保：\(saver.status.badgeText)").font(.system(size: 11.5, weight: .semibold))
         Spacer()
-        Button(saver.status.isInstalledAndCurrent ? "系统设置" : "安装") {
-          if saver.status.isInstalledAndCurrent {
-            saver.openSystemScreenSaverSettings()
-          } else {
+        Button(saver.status.installTitle ?? "设置屏保") {
+          if saver.status.installTitle != nil {
             _ = saver.installOrUpdate()
+          } else {
+            saver.openSystemScreenSaverSettings()
           }
         }.buttonStyle(.link).font(.system(size: 11.5))
         Button("刷新") { saver.refreshStatus() }
           .buttonStyle(.link).font(.system(size: 11.5))
       }
       HStack(spacing: 6) {
-        Button("演示视频") { _ = saver.playPreview() }
+        Button("预览屏保") { _ = saver.playPreview() }
         Button("启动屏保") { _ = saver.startScreenSaver() }
-        Button("立即锁屏") { showLockHint.toggle() }
+        Button("锁屏指引") { showLockHint.toggle() }
       }.font(.system(size: 11.5))
       if showLockHint {
-        Text("锁定由 macOS 完成：请按 ⌃⌘Q。演示视频不是锁屏。").panelNote()
+        Text("按 ⌃⌘Q 锁定屏幕。预览屏保不会锁屏。").panelNote()
       }
     }
     .toggleStyle(.switch)

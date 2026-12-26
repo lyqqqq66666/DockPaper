@@ -8,6 +8,11 @@ enum ThemeAndSaverChecks {
     static func main() throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
 
+        precondition(ScreenSaverStatus.notInstalled.installTitle == "安装屏保")
+        precondition(ScreenSaverStatus.outdated(installedVersion: "1", bundledVersion: "2").installTitle == "更新屏保")
+        for state in [ScreenSaverStatus.confirmed, .pendingSelection, .failed("安装失败"), .unverifiable(reason: "待确认")] {
+            precondition(state.installTitle == nil)
+        }
         try checkThemeMigrationAndPairing()
         try checkScreenSaverStateMachineAndRollback()
         try checkWallpaperStoreParser()

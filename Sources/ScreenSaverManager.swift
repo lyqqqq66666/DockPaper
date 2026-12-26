@@ -21,18 +21,26 @@ enum ScreenSaverStatus: Equatable, Sendable {
         }
     }
 
+    var installTitle: String? {
+        switch self {
+        case .notInstalled: "安装屏保"
+        case .outdated: "更新屏保"
+        case .pendingSelection, .confirmed, .unverifiable, .failed: nil
+        }
+    }
+
     var detailText: String {
         switch self {
         case .notInstalled:
-            return "应用已内置「初雪橘猫」，但尚未安装到当前用户的屏幕保护程序目录。"
-        case .outdated(let installed, let bundled):
-            return "已安装版本（\(installed)）与当前应用内置版本（\(bundled)）不一致，建议更新。"
+            return "安装后，在系统设置中选择「初雪橘猫」。"
+        case .outdated:
+            return "请更新屏保，以使用与当前 DockPaper 配套的版本。"
         case .pendingSelection:
             return "点击「设置屏保」，在「其他」中选择「初雪橘猫」。"
         case .unverifiable(let reason):
-            return "已安装最新版本，但无法可靠确认系统当前是否选中：\(reason)"
+            return "屏保已安装。\(reason)"
         case .confirmed:
-            return "屏保启动时会播放橘猫动画。"
+            return "系统已选中「初雪橘猫」。可点按「启动系统屏保」查看效果。"
         case .failed(let message):
             return message
         }
@@ -223,7 +231,7 @@ final class ScreenSaverManager: ObservableObject {
               let expected = Self.readMetadata(from: source),
               expected.bundleID == "dev.dockpaper.snowkitten", (expected.movieBytes ?? 0) > 0,
               existing.allSatisfy({ Self.readMetadata(from: $0)?.bundleID == expected.bundleID })
-        else { return failure("请核对内置资源和已安装的副本，未替换任何文件。") }
+        else { return failure("无法确认屏保文件是否完整，已保留原有文件。") }
 
         let work = paths.backupDir.appendingPathComponent(UUID().uuidString)
         let stage = work.appendingPathComponent("Staged.saver")
@@ -242,7 +250,7 @@ final class ScreenSaverManager: ObservableObject {
             undo = Installation(previous: existing.first, backup: moved ? backup : nil, installed: expected)
             canRollbackInstall = true
             refreshStatus()
-            lastActionMessage = "已安装「初雪橘猫」。若更新后仍黑屏，请保存工作，注销 Mac 后重新登录再试。"
+            lastActionMessage = "已安装「初雪橘猫」。"
             return true
         } catch {
             try? fm.removeItem(at: stage)
@@ -304,11 +312,11 @@ final class ScreenSaverManager: ObservableObject {
             withExtension: "mp4",
             subdirectory: "SnowKitten.saver/Contents/Resources"
         ) else {
-            lastActionMessage = "未找到内置演示视频 Lock.mp4。"
+            lastActionMessage = "暂时无法预览屏保。"
             return false
         }
         let ok = NSWorkspace.shared.open(url)
-        lastActionMessage = ok ? "已打开 10 秒无声演示视频（这只是演示，不会锁屏）。" : "无法打开演示视频。"
+        lastActionMessage = ok ? "已打开屏保预览，预览不会锁屏。" : "无法打开屏保预览。"
         return ok
     }
 
@@ -332,12 +340,12 @@ final class ScreenSaverManager: ObservableObject {
     func startScreenSaver() -> Bool {
         let engine = URL(fileURLWithPath: "/System/Library/CoreServices/ScreenSaverEngine.app")
         guard FileManager.default.fileExists(atPath: engine.path) else {
-            lastActionMessage = "当前系统未找到 ScreenSaverEngine.app，请从系统设置中预览屏保。"
+            lastActionMessage = "无法启动屏保，请在系统设置中预览。"
             return false
         }
         let ok = NSWorkspace.shared.open(engine)
         lastActionMessage = ok
-            ? "已请求启动系统屏幕保护程序（实际显示取决于系统当前选中的屏保）。"
+            ? "已请求播放系统选中的屏保。"
             : "无法启动系统屏幕保护程序，请在系统设置中手动点击预览。"
         return ok
     }
@@ -350,7 +358,7 @@ final class ScreenSaverManager: ObservableObject {
 
     /// Public, non-private-API lock guidance string (never uses SACLockScreenImmediate).
     static var lockGuidanceMessage: String {
-        "为保持零私有 API 与开源安全，立即锁屏由 macOS 系统完成：请按快捷键 ⌃⌘Q（Control + Command + Q），或点左上角 苹果菜单 → 锁定屏幕。播放演示视频不会锁定电脑。"
+        "按 ⌃⌘Q 锁定屏幕，或从苹果菜单选择「锁定屏幕」。预览屏保不会锁屏。"
     }
 
     // MARK: - Metadata & Conservative Selection Probe
@@ -441,11 +449,11 @@ final class ScreenSaverManager: ObservableObject {
                     }
                     return .notSelected
                 }
-                return .unverifiable(reason: "无法解析屏保路径。")
+                return .unverifiable(reason: "请在系统设置中确认选中的是「初雪橘猫」。")
             }
         }
 
-        return sawIdleSection ? .unverifiable(reason: "系统墙纸配置中未包含屏保路径字段。") : nil
+        return sawIdleSection ? .unverifiable(reason: "请在系统设置中确认选中的是「初雪橘猫」。") : nil
     }
 
     /// Reads macOS 14–26 Wallpaper Store `Index.plist` first, then falls back to legacy `com.apple.screensaver`.
@@ -467,6 +475,6 @@ final class ScreenSaverManager: ObservableObject {
                 return .notSelected
             }
         }
-        return .unverifiable(reason: "无法读取系统屏保配置，请在系统设置中核对。")
+        return .unverifiable(reason: "请在系统设置中确认选中的是「初雪橘猫」。")
     }
 }

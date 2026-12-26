@@ -185,11 +185,11 @@ struct StudioView: View {
         case .overview: return "屏保与桌面预览、主题状态与常用操作"
         case .wallpaper: return "调整桌面配色和布局，系统墙纸可单独设置"
         case .saver: return "锁屏背景由 macOS 决定，屏保在闲置时播放"
-        case .dock: return "雪量、风向、灯光装饰与位置避让（与快捷面板双向同步）"
-        case .companions: return "主角与轮流来访的小伙伴配置"
-        case .music: return "Apple 音乐连接状态、进度、封面与授权排障"
-        case .library: return "以稳定主题 ID 管理的本地主题与兼容性信息"
-        case .performance: return "供电、热状态、省电模式与帧率门控策略"
+        case .dock: return "调整飘雪、灯光和装饰位置"
+        case .companions: return "选择桌面伙伴，设置互动方式"
+        case .music: return "连接 Apple Music，控制音乐播放"
+        case .library: return "浏览、收藏和应用喜欢的主题"
+        case .performance: return "查看供电和发热情况，调整省电设置"
         case .general: return "开机自启、界面外观与退出行为"
         }
     }
@@ -221,13 +221,13 @@ struct StudioView: View {
                     playingSaverInline.toggle()
                 }
                 previewCard(
-                    title: "桌面壁纸层",
+                    title: "动态壁纸",
                     subtitle: paper.enabled ? themeStore.desktopEntry.displayName : "未开启",
                     badgeTint: paper.enabled ? .blue : .secondary,
                     isPurple: paper.purple,
                     isSaverPreview: false,
                     hint: paper.compact ? "手动紧凑布局" : "标准桌面布局",
-                    primaryActionTitle: paper.enabled ? "切换配色" : "启用桌面层",
+                    primaryActionTitle: paper.enabled ? "切换配色" : "开启动态壁纸",
                     primarySymbol: paper.enabled ? "paintpalette.fill" : "power"
                 ) {
                     if paper.enabled {
@@ -265,7 +265,7 @@ struct StudioView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("运行概况").font(.system(size: 14, weight: .semibold))
                     statusRow("桌面壁纸", config.allEffectsPaused && paper.enabled ? "动态效果已暂停" : paper.enabled ? "已开启（\(themeStore.desktopEntry.displayName)）" : "已关闭")
-                    statusRow("供电 / 热状态", "\(paper.power.powerSourceTitle) · \(paper.power.thermalTitle)")
+                    statusRow("供电 / 发热情况", "\(paper.power.powerSourceTitle) · \(paper.power.thermalTitle)")
                     statusRow("辅助功能定位", config.isUsingAccessibility ? "自动" : "估算")
                 }
                 .padding(16)
@@ -301,7 +301,7 @@ struct StudioView: View {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("主题同步模式").font(.system(size: 13, weight: .semibold))
-                        Text("只记录配对。更换系统墙纸需单独确认。").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text("配对不会更换系统墙纸或系统屏保。").font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Picker("", selection: Binding(
@@ -369,20 +369,19 @@ struct StudioView: View {
                 }
                 Text(saver.status.detailText).font(.system(size: 12)).foregroundStyle(.secondary)
                 PanelDivider()
-                statusRow("内置 / 已安装版本",
-                          "\(saver.bundledMetadata?.displayVersion ?? "未打包") / \(saver.installedMetadata?.displayVersion ?? "未安装")")
                 if !saver.lastActionMessage.isEmpty {
                     Text(saver.lastActionMessage).font(.system(size: 11.5)).foregroundStyle(.blue)
                 }
                 HStack(spacing: 10) {
-                    PanelAction(title: saver.installedPath == nil ? "安装到用户屏保目录" : "更新已安装副本",
-                                symbol: "square.and.arrow.down", tint: .blue) {
-                        _ = saver.installOrUpdate()
+                    if let action = saver.status.installTitle {
+                        PanelAction(title: action, symbol: "square.and.arrow.down", tint: .blue) {
+                            _ = saver.installOrUpdate()
+                        }
                     }
                     PanelAction(title: "设置屏保", symbol: "arrow.up.right") {
                         saver.openSystemScreenSaverSettings()
                     }
-                    PanelAction(title: "在 Finder 显示", symbol: "folder") {
+                    PanelAction(title: "在访达中显示", symbol: "folder") {
                         if saver.installedPath != nil { saver.revealInstalledSaver() }
                         else { saver.revealBundledSaver() }
                     }
@@ -401,7 +400,7 @@ struct StudioView: View {
                 PanelAction(title: "启动系统屏保", symbol: "sparkles.tv", tint: .indigo) {
                     _ = saver.startScreenSaver()
                 }
-                PanelAction(title: "立即锁屏指引（⌃⌘Q）", symbol: "lock.fill", tint: .orange) {
+                PanelAction(title: "锁屏指引（⌃⌘Q）", symbol: "lock.fill", tint: .orange) {
                     showLockGuide.toggle()
                 }
             }
@@ -467,7 +466,7 @@ struct StudioView: View {
                                    readout: "\(Int(config.manualYOffset.rounded())) pt", centered: true,
                                    snapZeroRadius: 1, isDisabled: false)
                 HStack {
-                    GlassCheckbox(title: "定位参考框", isOn: $config.showDebugFrame, reduceMotion: reduceMotion)
+                    GlassCheckbox(title: "显示定位辅助线", isOn: $config.showDebugFrame, reduceMotion: reduceMotion)
                     Spacer()
                     Button("重置微调") { config.resetOffsets() }.buttonStyle(.link)
                     if !config.isUsingAccessibility {
@@ -545,7 +544,7 @@ struct StudioView: View {
                         paper.request(.next)
                     }
                 }
-                Text("若拒绝了自动化授权，请前往「系统设置 → 隐私与安全性 → 自动化」允许 DockPaper 控制音乐，然后重新开关上方连接。音乐未运行时不会发出轮询请求。").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                Text("如果无法控制播放，请在「系统设置 → 隐私与安全性 → 自动化」中允许 DockPaper 控制「音乐」，然后重新连接。").font(.system(size: 11.5)).foregroundStyle(.secondary)
             }
             .padding(18)
             .insetPanel()
@@ -566,7 +565,6 @@ struct StudioView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         HStack {
                             Text(entry.displayName).font(.system(size: 16, weight: .bold))
-                            statusPill("v\(entry.version)", tint: .secondary)
                             Spacer()
                             Button {
                                 themeStore.toggleFavorite(entry.id)
@@ -578,7 +576,6 @@ struct StudioView: View {
                             .accessibilityLabel(isFav ? "取消收藏 \(entry.displayName)" : "收藏 \(entry.displayName)")
                         }
                         Text(entry.pairingLabel).font(.system(size: 12, weight: .medium)).foregroundStyle(.blue)
-                        Text(entry.compatibilityLabel).font(.system(size: 11)).foregroundStyle(.secondary)
                         Text(entry.description).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(3)
                         HStack(spacing: 8) {
                             PanelAction(title: "仅预览", symbol: "eye") {
@@ -600,11 +597,11 @@ struct StudioView: View {
                 let entry = ThemeCatalog.entry(for: previewTheme)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text("预览：\(entry.displayName)（未修改系统或当前桌面）").font(.system(size: 13, weight: .semibold))
+                        Text("正在预览「\(entry.displayName)」").font(.system(size: 13, weight: .semibold))
                         Spacer()
                         Button("关闭预览") { self.previewTheme = nil }.buttonStyle(.link)
                     }
-                    Text("主题 ID：\(entry.id.rawValue) · \(entry.pairingLabel) · \(entry.compatibilityLabel)")
+                    Text(entry.shortSummary)
                         .font(.system(size: 11.5)).foregroundStyle(.secondary)
                 }
                 .padding(14)
@@ -626,12 +623,10 @@ struct StudioView: View {
             VStack(alignment: .leading, spacing: 10) {
                 studioSwitch("应用内省电模式（普通 15 帧 / 互动 30 帧）", $config.lowPowerMode)
                 PanelDivider()
-                statusRow("当前供电", paper.power.powerSourceTitle)
-                statusRow("热状态", paper.power.thermalTitle)
+                statusRow("供电方式", paper.power.powerSourceTitle)
+                statusRow("发热情况", paper.power.thermalTitle)
                 statusRow("系统低电量模式", ProcessInfo.processInfo.isLowPowerModeEnabled ? "已开启（自动暂停动画）" : "未开启")
                 statusRow("减少动态效果", reduceMotion ? "已开启（暂停部分动画）" : "未开启")
-                statusRow("音乐轮询策略", config.allEffectsPaused ? "动态效果已暂停 · 0 次" : paper.connected ? (paper.track.playing ? "播放中 · 每 2 秒" : "已暂停 · 每 6 秒") : "未连接 · 0 次")
-                Text("说明：当前仅在 Apple M5 Pro（macOS 26.6）完成真机运行核验；Intel（x86_64）与无风扇 MacBook Air 实机耗电待补测。").font(.system(size: 11.5)).foregroundStyle(.secondary)
             }
             .padding(18)
             .insetPanel(tint: .green)
@@ -680,9 +675,7 @@ struct StudioView: View {
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 PanelDivider()
-                statusRow("运行模式", "菜单栏常驻（LSUIElement）· 点击穿透覆盖层")
                 statusRow("辅助功能定位", config.isUsingAccessibility ? "已授权（自动）" : "未授权（估算）")
-                statusRow("系统基线", "已验证 macOS 26.6 · macOS 27 适配列为二期")
                 if confirmReset {
                     HStack(spacing: 10) {
                         PanelAction(title: "取消", symbol: "xmark") { confirmReset = false }

@@ -19,7 +19,7 @@ struct WallpaperSyncView: View {
                 .font(.system(size: 14, weight: .semibold))
             HStack(spacing: 14) {
                 preview(sync.currentImage?.url, "当前系统墙纸")
-                preview(sync.poster, active ? "初雪橘猫 · 屏保演示" : "初雪橘猫 · 锁屏参考图", video: movie)
+                preview(sync.poster, active ? "初雪橘猫 · 屏保预览" : "初雪橘猫 · 锁屏参考图", video: movie)
             }
             .frame(maxHeight: 256)
             if sync.canRestore {
@@ -38,7 +38,7 @@ struct WallpaperSyncView: View {
             Text(sync.explanation.isEmpty
                  ? (sync.currentImage?.isSystemAerial == true
                     ? "原墙纸只能备份静态画面，动态效果需在系统设置中重新选择。"
-                    : "将系统墙纸换成橘猫静帧。锁屏画面由 macOS 决定。")
+                    : "将系统墙纸换成橘猫静态图。锁屏画面由 macOS 决定。")
                  : sync.explanation)
                 .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if !sync.message.isEmpty { Text(sync.message).font(.caption).foregroundStyle(.secondary) }
@@ -63,7 +63,7 @@ struct WallpaperSyncView: View {
             }
         } message: { original in
             Text((saver.status == .confirmed ? "「初雪橘猫」已是当前动态屏保。" : "屏保需在系统设置中单独选择。")
-                 + "将更换主显示器当前桌面的系统墙纸，退出后仍保留。锁屏是否显示橘猫静帧由 macOS 决定。"
+                 + "将更换主显示器当前桌面的系统墙纸。退出时按「通用」中的设置处理。锁屏画面由 macOS 决定。"
                  + (original.isSystemAerial ? "\n\n只能恢复原墙纸的静态画面。动态效果需在系统设置中重新选择。" : "可随时在这里恢复原墙纸。"))
         }
     }
@@ -87,7 +87,7 @@ struct WallpaperSyncView: View {
                             playing.toggle()
                             suppressHover = !playing
                         } label: {
-                            Label(playing ? "停止演示" : active ? "持续预览" : "预览屏保",
+                            Label(playing ? "停止预览" : active ? "持续预览" : "预览屏保",
                                   systemImage: playing ? "pause.fill" : "play.fill")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.white)
@@ -121,7 +121,7 @@ struct SaverTimingView: View {
                 if let seconds = timing.idleSeconds {
                     Text(seconds == 0 ? "永不" : seconds % 60 == 0 ? "\(seconds / 60) 分钟后" : "\(seconds) 秒后")
                 } else {
-                    Picker("手动对照", selection: $manualMinutes) {
+                    Picker("对比启动时间", selection: $manualMinutes) {
                         Text("请选择").tag(-1)
                         ForEach([1,2,3,5,10,15,20,30,60], id: \.self) { Text("\($0) 分钟").tag($0) }
                     }.fixedSize()
@@ -130,7 +130,7 @@ struct SaverTimingView: View {
             }
             Text(timing.summary).font(.caption)
             if timing.idleSeconds == nil {
-                Text("未读到系统启动时间。可按「系统设置 → 墙纸 → 屏幕保护程序」中的时间对照，仅供计算。")
+                Text("请选择系统设置中的屏保启动时间，检查是否会提前息屏。这里的选择不会更改系统设置。")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let warning = timing.warning(for: timing.idleSeconds ?? (manualMinutes < 0 ? nil : manualMinutes * 60)) {
