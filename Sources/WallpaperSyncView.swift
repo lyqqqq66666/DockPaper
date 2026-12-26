@@ -1,0 +1,136 @@
+import SwiftUI
+import AppKit
+
+struct WallpaperSyncView: View {
+    var movie: URL? = nil
+    @State private var playing = false
+    @State private var hovering = false
+    @State private var suppressHover = false
+    private var active: Bool { playing || (hovering && !suppressHover && !quiet) }
+    @ObservedObject private var sync = SystemWallpaperManager.shared
+    @Environment(\.accessibilityReduceMotion) private var quiet
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @State private var askDetach = false
+    @State private var pending: SystemWallpaperManager.ImageState?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("同步系统墙纸", systemImage: "photo.on.rectangle")
+                    .font(.system(size: 14, weight: .semibold))
+                Spacer()
+                if sync.canRestore {
+                    Button("一键恢复原墙纸") { sync.restore() }.buttonStyle(.link)
+                } else if sync.hasConflict {
+                    Button("取消旧关联") { askDetach = true }.buttonStyle(.link)
+                } else if sync.canApply {
+                    GlassCapsuleSwitch(isOn: Binding(get: { pending != nil }, set: { enabled in
+                        pending = enabled ? sync.currentImage : nil
+                    }), reduceMotion: quiet, reduceTransparency: opaque)
+                    .accessibilityLabel("同步系统墙纸")
+                } else {
+                    Text("仅预览").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            HStack(spacing: 14) {
+                preview(sync.currentImage?.url, "当前系统墙纸")
+                preview(sync.poster, active ? "初雪橘猫 · 屏保演示" : "初雪橘猫 · 锁屏参考图", video: movie)
+            }
+            .frame(maxHeight: 256)
+            Text(sync.explanation.isEmpty ? "将主显示器当前桌面的系统墙纸换成橘猫静帧，退出后仍保留。锁屏画面由 macOS 决定。" : sync.explanation)
+                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if !sync.message.isEmpty { Text(sync.message).font(.caption).foregroundStyle(.secondary) }
+        }
+        .padding(16).insetPanel(tint: .blue)
+        .onAppear { sync.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in sync.refresh() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)) { _ in sync.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in sync.refresh() }
+        .alert("取消旧墙纸的恢复关联？", isPresented: $askDetach) {
+            Button("保留", role: .cancel) {}
+            Button("取消关联", role: .destructive) { sync.detach() }
+        } message: {
+            Text("仅移除一键恢复入口。当前系统墙纸和已保存的备份都将保留。")
+        }
+        .alert("将系统墙纸换成「初雪橘猫」？", isPresented: Binding(
+            get: { pending != nil }, set: { if !$0 { pending = nil } }
+        ), presenting: pending) { original in
+            Button("取消", role: .cancel) {}
+            Button("备份并应用") { sync.apply(confirmed: original) }
+        } message: { _ in
+            Text("仅更改主显示器当前桌面。退出 DockPaper 后仍会显示橘猫，可回到这里一键恢复。锁屏背景可能随系统墙纸变化，请在 Mac 上核对。")
+        }
+    }
+
+    private func preview(_ url: URL?, _ title: String, video: URL? = nil) -> some View {
+        VStack(spacing: 5) {
+            Color.clear.aspectRatio(1.6, contentMode: .fit)
+                .overlay {
+                    if active, let video {
+                        InlineVideoPreview(url: video, isPlaying: true)
+                    } else if let url, let image = NSImage(contentsOf: url) {
+                        Image(nsImage: image).resizable().scaledToFill()
+                    } else {
+                        Text("预览不可用").font(.caption)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(alignment: .bottomTrailing) {
+                    if video != nil {
+                        Button {
+                            playing.toggle()
+                            suppressHover = !playing
+                        } label: {
+                            Label(playing ? "停止演示" : active ? "持续预览" : "预览屏保",
+                                  systemImage: playing ? "pause.fill" : "play.fill")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background(.black.opacity(0.58), in: Capsule())
+                        }
+                        .buttonStyle(TactilePressButtonStyle(reduceMotion: quiet))
+                        .padding(9)
+                    }
+                }
+                .onHover { inside in
+                    if video != nil {
+                        hovering = inside
+                        if !inside { suppressHover = false }
+                    }
+                }
+                .onDisappear { playing = false; hovering = false }
+            Text(title).font(.caption).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity)
+    }
+}
+
+struct SaverTimingView: View {
+    @State private var timing = SaverTiming.read()
+    @State private var manualMinutes = -1
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("屏保启动时间", systemImage: "clock").font(.system(size: 13, weight: .semibold))
+                Spacer()
+                if let seconds = timing.idleSeconds {
+                    Text(seconds == 0 ? "永不" : seconds % 60 == 0 ? "\(seconds / 60) 分钟后" : "\(seconds) 秒后")
+                } else {
+                    Picker("手动对照", selection: $manualMinutes) {
+                        Text("请选择").tag(-1)
+                        ForEach([1,2,3,5,10,15,20,30,60], id: \.self) { Text("\($0) 分钟").tag($0) }
+                    }.fixedSize()
+                }
+                Button("刷新") { timing = .read() }.buttonStyle(.link)
+            }
+            Text(timing.summary).font(.caption)
+            if timing.idleSeconds == nil {
+                Text("未读到系统启动时间。可按「系统设置 → 墙纸 → 屏幕保护程序」中的时间对照，仅供计算。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let warning = timing.warning(for: timing.idleSeconds ?? (manualMinutes < 0 ? nil : manualMinutes * 60)) {
+                Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.caption)
+            }
+        }.padding(16).insetPanel()
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in timing = .read() }
+    }
+}

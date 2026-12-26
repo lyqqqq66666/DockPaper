@@ -14,7 +14,7 @@ enum ThemePairingMode: String, CaseIterable, Codable, Sendable {
 
     var title: String {
         switch self {
-        case .synced: return "桌面与屏保使用同一主题"
+        case .synced: return "已配对桌面与屏保"
         case .independent: return "分开设置"
         }
     }
@@ -52,7 +52,7 @@ enum ThemeCatalog {
             version: "1.0.0",
             displayName: "初雪",
             shortSummary: "雾蓝桌面 · 配套雪地猫咪屏保",
-            description: "雾蓝夜雪桌面与 SnowKitten 雪地猫咪屏保配对。同步指主题配对，不宣称动画帧同步；桌面不叠加第二层雪。",
+            description: "雾蓝桌面配套「初雪橘猫」屏保。系统墙纸可独立应用或恢复。",
             paletteHex: ["#376591", "#82B4DD", "#C9E7FA"],
             isPurpleDesktop: false,
             pairedSaverID: "dev.dockpaper.snowkitten",
@@ -189,7 +189,7 @@ final class ThemeStore: ObservableObject {
             if entry.hasPairedSaver {
                 preferences.pairingMode = .synced
                 preferences.saverTheme = entry.id
-                lastNotice = "已同步为「\(entry.displayName)」主题配对（桌面与屏保配对，不要求动画帧同步）。"
+                lastNotice = "已配对「\(entry.displayName)」。系统墙纸和屏保选择保持不变。"
             } else {
                 preferences.pairingMode = .independent
                 lastNotice = "「\(entry.displayName)」暂无配套屏保，已保留独立设置，不会覆盖原屏保。"

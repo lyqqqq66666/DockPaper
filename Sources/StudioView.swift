@@ -173,9 +173,9 @@ struct StudioView: View {
 
     private var headerSubtitle: String {
         switch selection {
-        case .overview: return "锁屏与桌面双预览、当前主题状态与常用快捷操作"
-        case .wallpaper: return "桌面动态层配色、同步模式与布局微调（不改动系统原墙纸）"
-        case .saver: return "SnowKitten.saver 安装、版本核对与三动作分离控制"
+        case .overview: return "屏保与桌面预览、主题状态与常用操作"
+        case .wallpaper: return "调整桌面配色和布局，系统墙纸可单独设置"
+        case .saver: return "锁屏背景由 macOS 决定，屏保在闲置时播放"
         case .dock: return "雪量、风向、灯光装饰与位置避让（与快捷面板双向同步）"
         case .companions: return "主角与轮流来访的小伙伴配置"
         case .music: return "Apple 音乐连接状态、进度、封面与授权排障"
@@ -239,7 +239,7 @@ struct StudioView: View {
                         Text(themeStore.lastNotice).font(.system(size: 11.5)).foregroundStyle(.blue)
                     }
                     HStack(spacing: 8) {
-                        PanelAction(title: "应用初雪整套", symbol: "sparkles", tint: .blue) {
+                        PanelAction(title: "配对初雪主题", symbol: "sparkles", tint: .blue) {
                             _ = paper.applyFullTheme(.firstSnow)
                         }
                         if themeStore.lastRollbackSnapshot != nil {
@@ -291,10 +291,10 @@ struct StudioView: View {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("主题同步模式").font(.system(size: 13, weight: .semibold))
-                        Text("同步指主题配对，不要求动画帧同步；蓝紫暂无配套屏保。").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Text("只记录配对。更换系统墙纸需单独确认。").font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Picker("同步模式", selection: Binding(
+                    Picker("", selection: Binding(
                         get: { themeStore.preferences.pairingMode },
                         set: { themeStore.setPairingMode($0) }
                     )) {
@@ -328,18 +328,19 @@ struct StudioView: View {
             .insetPanel()
 
             HStack(spacing: 10) {
-                PanelAction(title: "应用初雪整套主题", symbol: "sparkles", tint: .blue) {
+                PanelAction(title: "配对初雪主题", symbol: "sparkles", tint: .blue) {
                     _ = paper.applyFullTheme(.firstSnow)
                 }
-                PanelAction(title: "恢复默认主题", symbol: "arrow.counterclockwise") {
+                PanelAction(title: "重置桌面配对", symbol: "arrow.counterclockwise") {
                     paper.restoreDefaultTheme()
                 }
                 if themeStore.lastRollbackSnapshot != nil {
-                    PanelAction(title: "撤回上次变更", symbol: "arrow.uturn.backward") {
+                    PanelAction(title: "撤回配对", symbol: "arrow.uturn.backward") {
                         paper.rollbackTheme()
                     }
                 }
             }
+            WallpaperSyncView()
         }
     }
 
@@ -347,38 +348,14 @@ struct StudioView: View {
 
     private var saverPage: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ZStack(alignment: .bottomTrailing) {
-                saverVisualSurface(isActive: playingSaverInline || hoveringSaverCard)
-                    .frame(height: 210)
-                    .frame(maxWidth: .infinity)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(.white.opacity(0.22), lineWidth: 0.75)
-                    )
-                Button {
-                    playingSaverInline.toggle()
-                } label: {
-                    Label(playingSaverInline ? "暂停预览" : "原地播放",
-                          systemImage: playingSaverInline ? "pause.fill" : "play.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(.black.opacity(0.45), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .padding(12)
-            }
-            .onHover { hoveringSaverCard = $0 }
-            .onDisappear { playingSaverInline = false; hoveringSaverCard = false }
+            WallpaperSyncView(movie: Self.saverVideoURL())
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("初雪橘猫（SnowKitten.saver）").font(.system(size: 15, weight: .bold))
+                    Text("初雪橘猫").font(.system(size: 15, weight: .bold))
                     statusPill(saver.status.badgeText, tint: saverBadgeColor)
                     Spacer()
-                    Text("自动检测中").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Button("重新检测") { saver.refreshStatus() }.buttonStyle(.link).font(.caption)
                 }
                 Text(saver.status.detailText).font(.system(size: 12)).foregroundStyle(.secondary)
                 PanelDivider()
@@ -409,6 +386,7 @@ struct StudioView: View {
             .padding(18)
             .insetPanel(tint: saverBadgeColor)
 
+            SaverTimingView()
             HStack(spacing: 10) {
                 PanelAction(title: "启动系统屏保", symbol: "sparkles.tv", tint: .indigo) {
                     _ = saver.startScreenSaver()
@@ -424,7 +402,7 @@ struct StudioView: View {
                     .padding(10)
                     .insetPanel(tint: .orange, radius: 12)
             }
-            Text("路径：系统设置 → 墙纸 → 屏幕保护程序 → 自定义 → 其他 → 初雪橘猫（更新后请重启一次系统设置以刷新缩略图）。")
+            Text("路径：系统设置 → 墙纸 → 屏幕保护程序 → 自定义 → 其他 → 初雪橘猫。旧版可能显示 SnowKitten。")
                 .font(.system(size: 11.5)).foregroundStyle(.secondary)
         }
     }
@@ -626,7 +604,7 @@ struct StudioView: View {
             }
 
             HStack {
-                PanelAction(title: "恢复默认主题（初雪）", symbol: "arrow.counterclockwise") {
+                PanelAction(title: "重置桌面配对（初雪）", symbol: "arrow.counterclockwise") {
                     paper.restoreDefaultTheme()
                 }
             }
@@ -821,13 +799,13 @@ struct StudioView: View {
 
     private static func saverPreviewImage() -> NSImage? {
         if let url = Bundle.main.url(
-            forResource: "preview",
+            forResource: "LockStill",
             withExtension: "png",
             subdirectory: "SnowKitten.saver/Contents/Resources"
         ), let img = NSImage(contentsOf: url) {
             return img
         }
-        let local = FileManager.default.currentDirectoryPath + "/Saver/preview.png"
+        let local = FileManager.default.currentDirectoryPath + "/Saver/LockStill.png"
         return NSImage(contentsOfFile: local)
     }
 

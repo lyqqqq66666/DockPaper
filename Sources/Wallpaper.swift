@@ -310,13 +310,18 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
     }
   }
 
-  @objc private func powerChanged(_ note: Notification) {
-    if note.name == NSWorkspace.screensDidSleepNotification
-      || note.name == NSWorkspace.willSleepNotification {
+  @objc nonisolated private func powerChanged(_ note: Notification) {
+    let name = note.name
+    Task { @MainActor [weak self] in self?.updatePower(name) }
+  }
+
+  private func updatePower(_ name: Notification.Name) {
+    if name == NSWorkspace.screensDidSleepNotification
+      || name == NSWorkspace.willSleepNotification {
       sleeping = true
     }
-    if note.name == NSWorkspace.screensDidWakeNotification
-      || note.name == NSWorkspace.didWakeNotification {
+    if name == NSWorkspace.screensDidWakeNotification
+      || name == NSWorkspace.didWakeNotification {
       sleeping = false
     }
     power = PowerMonitor.currentSnapshot()
@@ -429,12 +434,12 @@ struct PaperSettings: View {
         Text("初雪 · 雾蓝").tag(false)
         Text("蓝紫").tag(true)
       }.pickerStyle(.segmented)
-      Toggle("桌面与屏保同主题", isOn: Binding(
+      Toggle("配对桌面与屏保（应用内）", isOn: Binding(
         get: { themeStore.preferences.pairingMode == .synced },
         set: { themeStore.setPairingMode($0 ? .synced : .independent) }
       ))
       HStack(spacing: 8) {
-        PanelAction(title: "应用初雪整套", symbol: "sparkles", tint: .blue) {
+        PanelAction(title: "配对初雪主题", symbol: "sparkles", tint: .blue) {
           _ = paper.applyFullTheme(.firstSnow)
         }
         if themeStore.lastRollbackSnapshot != nil {
@@ -449,6 +454,9 @@ struct PaperSettings: View {
       Toggle("紧凑布局 · 为台前调度留空", isOn: $paper.compact)
       Slider(value: $paper.position, in: 0...1) { Text("水平位置") }
       PanelDivider()
+      PanelAction(title: "系统墙纸与锁屏预览", symbol: "lock.display", tint: .blue) {
+        StudioWindowController.shared.show(section: .saver)
+      }
       Toggle("连接 Apple 音乐", isOn: $paper.connected)
       HStack {
         Text(

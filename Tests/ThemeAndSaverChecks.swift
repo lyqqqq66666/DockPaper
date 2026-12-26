@@ -11,6 +11,12 @@ enum ThemeAndSaverChecks {
         try checkThemeMigrationAndPairing()
         try checkScreenSaverStateMachineAndRollback()
         try checkWallpaperStoreParser()
+        try checkWallpaperRestore()
+        let timing = SaverTiming(idleSeconds: nil, acMinutes: 10, batteryMinutes: 2)
+        precondition(timing.warning(for: 1200)?.contains("接电和电池") == true)
+        precondition(timing.warning(for: 120)?.contains("电池") == true)
+        precondition(timing.warning(for: 60) == nil && timing.warning(for: nil) == nil)
+        precondition(timing.warning(for: 0) != nil)
         checkAppearanceMode()
         checkPowerPolicies()
         checkStudioWindowClampingAndSingleton()
@@ -143,6 +149,84 @@ enum ThemeAndSaverChecks {
         } else {
             fatalError("Expected .outdated after rollback, got \(manager.status)")
         }
+
+        precondition(!manager.rollbackLastInstall())
+        try fm.moveItem(at: paths.userInstalledSaverURL, to: paths.legacyURL)
+        // A file in the backup directory's place must not cause deletion of the old plug-in.
+        try fm.removeItem(at: paths.backupDir)
+        try Data("blocked".utf8).write(to: paths.backupDir)
+        precondition(!manager.installOrUpdate())
+        precondition(ScreenSaverManager.readMetadata(from: paths.legacyURL)?.version == "1")
+        try fm.removeItem(at: paths.backupDir)
+        precondition(manager.installOrUpdate())
+        precondition(!fm.fileExists(atPath: paths.legacyURL.path))
+        precondition(manager.rollbackLastInstall())
+        precondition(ScreenSaverManager.readMetadata(from: paths.legacyURL)?.version == "1")
+        try fm.removeItem(at: paths.legacyURL)
+        precondition(manager.installOrUpdate())
+        precondition(manager.rollbackLastInstall())
+        precondition(manager.status == .notInstalled)
+    }
+
+    private static func checkWallpaperRestore() throws {
+        typealias State = SystemWallpaperManager.ImageState
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = root.appendingPathComponent("Store")
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let first = root.appendingPathComponent("Desktop.png")
+        let poster = URL(fileURLWithPath: fm.currentDirectoryPath + "/Saver/LockStill.png")
+        try fm.copyItem(at: URL(fileURLWithPath: fm.currentDirectoryPath + "/Saver/preview.png"), to: first)
+        let original = State(display: "main", url: first, options: Data([7]))
+        let config = try PropertyListSerialization.data(fromPropertyList:
+            ["type": "imageFile", "url": ["relative": first.absoluteString]], format: .binary, options: 0)
+        for shuffle in ["$null", "rotating"] {
+            let store = try PropertyListSerialization.data(fromPropertyList: ["SystemDefault": ["Desktop": [
+                "Content": ["Choices": [["Provider": "com.apple.wallpaper.choice.image", "Configuration": config]],
+                            "Shuffle": shuffle]]]], format: .binary, options: 0)
+            precondition(SystemWallpaperManager.fixedImage(first, in: store) == (shuffle == "$null"))
+        }
+        final class Desktop {
+            var state: State?
+            var writes = 0
+            var reject = false
+        }
+        let screen = Desktop()
+        @MainActor func manager() -> SystemWallpaperManager {
+            SystemWallpaperManager(root: store, poster: poster, read: { screen.state }, write: {
+                screen.writes += 1
+                if screen.reject { throw CocoaError(.fileWriteNoPermission) }
+                screen.state = $0
+            })
+        }
+        screen.state = State(display: "main", url: URL(fileURLWithPath: "/System/Library/CoreServices/DefaultDesktop.heic"), options: Data())
+        let sync = manager()
+        precondition(!sync.canApply && !sync.apply(confirmed: original) && screen.writes == 0)
+        screen.state = original
+        sync.refresh()
+        precondition(sync.canApply && !sync.restore())
+        screen.reject = true
+        precondition(!sync.apply(confirmed: original) && screen.state == original && sync.canApply)
+        screen.reject = false
+        precondition(sync.apply(confirmed: original))
+        let managed = screen.state!
+        let relaunched = manager()
+        precondition(relaunched.canRestore && !relaunched.canApply)
+        screen.state = State(display: "another", url: managed.url, options: Data())
+        precondition(!relaunched.restore())
+        screen.state = State(display: "main", url: poster, options: Data())
+        precondition(!relaunched.restore() && screen.state?.url == poster)
+        screen.state = managed
+        screen.reject = true
+        precondition(!relaunched.restore() && relaunched.canRestore)
+        screen.reject = false
+        precondition(relaunched.restore() && screen.state == original && !relaunched.canRestore)
+        precondition(sync.apply(confirmed: original))
+        try fm.removeItem(at: first)
+        precondition(manager().restore())
+        precondition(screen.state?.options == original.options && screen.state?.url != first)
+        precondition(fm.fileExists(atPath: screen.state!.url.path))
     }
 
     private static func checkWallpaperStoreParser() throws {
@@ -179,6 +263,9 @@ enum ThemeAndSaverChecks {
         )
         precondition(ScreenSaverManager.parseWallpaperStoreSelection(data: matched, installedURL: installed) == .selected)
 
+        let wrongDirectory = try indexPlist(provider: "com.apple.wallpaper.choice.screen-saver",
+                                              relative: "file:///tmp/SnowKitten.saver")
+        precondition(ScreenSaverManager.parseWallpaperStoreSelection(data: wrongDirectory, installedURL: installed) == .notSelected)
         let otherSaver = try indexPlist(
             provider: "com.apple.wallpaper.choice.screen-saver",
             relative: "file:///System/Library/Screen%20Savers/Random.saver"
