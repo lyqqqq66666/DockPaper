@@ -54,6 +54,7 @@ struct StudioView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var columns: NavigationSplitViewVisibility = .automatic
     @State private var selection: StudioSection = .overview
     @State private var showLockGuide = false
     @State private var previewTheme: ThemeID?
@@ -62,7 +63,7 @@ struct StudioView: View {
     @State private var hoveringSaverCard = false
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             VStack(spacing: 0) {
                 List(StudioSection.allCases, selection: $controller.selectedSection) { item in
                     Label {
@@ -108,7 +109,8 @@ struct StudioView: View {
         } detail: {
             VStack(spacing: 0) {
                 pageHeader
-                    .padding([.horizontal, .top], 24)
+                    .padding(.horizontal, 24)
+                    .padding(.top, columns == .detailOnly ? 8 : 24)
                     .padding(.bottom, 12)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
@@ -129,8 +131,9 @@ struct StudioView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .background(studioBackground)
-            .ignoresSafeArea(.container, edges: .top)
+            // When collapsed, the window controls move over the detail column.
+            .ignoresSafeArea(.container, edges: columns == .detailOnly ? [] : .top)
+            .background(studioBackground.ignoresSafeArea(.container, edges: .top))
         }
         .navigationSplitViewStyle(.balanced)
         .onAppear {
