@@ -9,35 +9,37 @@ struct WallpaperSyncView: View {
     private var active: Bool { playing || (hovering && !suppressHover && !quiet) }
     @ObservedObject private var sync = SystemWallpaperManager.shared
     @Environment(\.accessibilityReduceMotion) private var quiet
-    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @ObservedObject private var saver = ScreenSaverManager.shared
     @State private var askDetach = false
     @State private var pending: SystemWallpaperManager.ImageState?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("同步系统墙纸", systemImage: "photo.on.rectangle")
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
-                if sync.canRestore {
-                    Button("一键恢复原墙纸") { sync.restore() }.buttonStyle(.link)
-                } else if sync.hasConflict {
-                    Button("取消旧关联") { askDetach = true }.buttonStyle(.link)
-                } else if sync.canApply {
-                    GlassCapsuleSwitch(isOn: Binding(get: { pending != nil }, set: { enabled in
-                        pending = enabled ? sync.currentImage : nil
-                    }), reduceMotion: quiet, reduceTransparency: opaque)
-                    .accessibilityLabel("同步系统墙纸")
-                } else {
-                    Text("仅预览").font(.caption).foregroundStyle(.secondary)
-                }
-            }
+            Label("同步系统墙纸", systemImage: "photo.on.rectangle")
+                .font(.system(size: 14, weight: .semibold))
             HStack(spacing: 14) {
                 preview(sync.currentImage?.url, "当前系统墙纸")
                 preview(sync.poster, active ? "初雪橘猫 · 屏保演示" : "初雪橘猫 · 锁屏参考图", video: movie)
             }
             .frame(maxHeight: 256)
-            Text(sync.explanation.isEmpty ? "将主显示器当前桌面的系统墙纸换成橘猫静帧，退出后仍保留。锁屏画面由 macOS 决定。" : sync.explanation)
+            if sync.canRestore {
+                PanelAction(title: sync.restoresStillOnly ? "恢复原墙纸静态图" : "一键恢复原墙纸",
+                            symbol: "arrow.uturn.backward", tint: .blue) { sync.restore() }
+            } else if sync.hasConflict {
+                Button("取消旧关联") { askDetach = true }.buttonStyle(.link)
+            } else {
+                PanelAction(title: saver.status == .confirmed ? "同步锁屏与屏保" : "应用橘猫墙纸",
+                            symbol: "photo.on.rectangle", tint: .blue, active: sync.canApply) {
+                    sync.refresh()
+                    saver.refreshStatus()
+                    if sync.canApply { pending = sync.currentImage }
+                }
+            }
+            Text(sync.explanation.isEmpty
+                 ? (sync.currentImage?.isSystemAerial == true
+                    ? "原墙纸只能备份静态画面，动态效果需在系统设置中重新选择。"
+                    : "将系统墙纸换成橘猫静帧。锁屏画面由 macOS 决定。")
+                 : sync.explanation)
                 .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if !sync.message.isEmpty { Text(sync.message).font(.caption).foregroundStyle(.secondary) }
         }
@@ -56,9 +58,13 @@ struct WallpaperSyncView: View {
             get: { pending != nil }, set: { if !$0 { pending = nil } }
         ), presenting: pending) { original in
             Button("取消", role: .cancel) {}
-            Button("备份并应用") { sync.apply(confirmed: original) }
-        } message: { _ in
-            Text("仅更改主显示器当前桌面。退出 DockPaper 后仍会显示橘猫，可回到这里一键恢复。锁屏背景可能随系统墙纸变化，请在 Mac 上核对。")
+            Button(original.isSystemAerial ? "备份静态图并应用" : "备份并应用") {
+                sync.apply(confirmed: original, acceptStillOnly: original.isSystemAerial)
+            }
+        } message: { original in
+            Text((saver.status == .confirmed ? "「初雪橘猫」已是当前动态屏保。" : "屏保需在系统设置中单独选择。")
+                 + "将更换主显示器当前桌面的系统墙纸，退出后仍保留。锁屏是否显示橘猫静帧由 macOS 决定。"
+                 + (original.isSystemAerial ? "\n\n只能恢复原墙纸的静态画面。动态效果需在系统设置中重新选择。" : "可随时在这里恢复原墙纸。"))
         }
     }
 

@@ -202,7 +202,17 @@ enum ThemeAndSaverChecks {
         }
         screen.state = State(display: "main", url: URL(fileURLWithPath: "/System/Library/CoreServices/DefaultDesktop.heic"), options: Data())
         let sync = manager()
-        precondition(!sync.canApply && !sync.apply(confirmed: original) && screen.writes == 0)
+        let aerial = screen.state!
+        precondition(!sync.apply(confirmed: aerial) && screen.writes == 0)
+        if aerial.isSystemAerial {
+            precondition(sync.canApply && sync.apply(confirmed: aerial, acceptStillOnly: true))
+            let restart = manager()
+            precondition(restart.canRestore && restart.restoresStillOnly)
+            precondition(restart.restore() && screen.state == aerial)
+        }
+        screen.state = State(display: "main", url: first, options: Data(), isSinglePicture: false)
+        sync.refresh()
+        precondition(!sync.canApply && !sync.apply(confirmed: screen.state!, acceptStillOnly: true))
         screen.state = original
         sync.refresh()
         precondition(sync.canApply && !sync.restore())

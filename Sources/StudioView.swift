@@ -369,7 +369,7 @@ struct StudioView: View {
                                 symbol: "square.and.arrow.down", tint: .blue) {
                         _ = saver.installOrUpdate()
                     }
-                    PanelAction(title: "打开系统设置", symbol: "arrow.up.right") {
+                    PanelAction(title: "设置屏保", symbol: "arrow.up.right") {
                         saver.openSystemScreenSaverSettings()
                     }
                     PanelAction(title: "在 Finder 显示", symbol: "folder") {
@@ -402,8 +402,6 @@ struct StudioView: View {
                     .padding(10)
                     .insetPanel(tint: .orange, radius: 12)
             }
-            Text("路径：系统设置 → 墙纸 → 屏幕保护程序 → 自定义 → 其他 → 初雪橘猫。旧版可能显示 SnowKitten。")
-                .font(.system(size: 11.5)).foregroundStyle(.secondary)
         }
     }
 

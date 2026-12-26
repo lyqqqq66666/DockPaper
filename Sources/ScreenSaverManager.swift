@@ -28,11 +28,11 @@ enum ScreenSaverStatus: Equatable, Sendable {
         case .outdated(let installed, let bundled):
             return "已安装版本（\(installed)）与当前应用内置版本（\(bundled)）不一致，建议更新。"
         case .pendingSelection:
-            return "已安装最新版本。请前往「系统设置 → 墙纸 → 屏幕保护程序 → 自定义 → 其他」选择「初雪橘猫」，切换后这里会自动更新。"
+            return "点击「设置屏保」，在「其他」中选择「初雪橘猫」。"
         case .unverifiable(let reason):
             return "已安装最新版本，但无法可靠确认系统当前是否选中：\(reason)"
         case .confirmed:
-            return "系统已选中「初雪橘猫」。实际播放和锁屏背景需分别查看。"
+            return "屏保启动时会播放橘猫动画。"
         case .failed(let message):
             return message
         }
@@ -317,7 +317,7 @@ final class ScreenSaverManager: ObservableObject {
         if let url = paths.bundledSaverURL {
             NSWorkspace.shared.activateFileViewerSelecting([url])
         } else {
-            lastActionMessage = "应用内未找到 SnowKitten.saver。"
+            lastActionMessage = "未找到「初雪橘猫」屏保。"
         }
     }
 
@@ -345,7 +345,7 @@ final class ScreenSaverManager: ObservableObject {
     /// Opens macOS Wallpaper / Screen Saver settings pane.
     func openSystemScreenSaverSettings() {
         SystemPane.wallpaper.open()
-        lastActionMessage = "请在「系统设置 → 墙纸 → 屏幕保护程序 → 自定义 → 其他」中选择「初雪橘猫」，选中后这里会自动检测更新。"
+        lastActionMessage = "选择「初雪橘猫」后，返回这里核对。"
     }
 
     /// Public, non-private-API lock guidance string (never uses SACLockScreenImmediate).

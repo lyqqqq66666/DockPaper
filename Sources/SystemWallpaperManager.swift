@@ -28,6 +28,15 @@ final class SystemWallpaperManager: ObservableObject {
             return saved
         }
 
+        // The system default may represent an aerial. Its still image can be
+        // backed up, but the desktop URL cannot restore the motion settings.
+        var isSystemAerial: Bool {
+            guard url.isFileURL else { return false }
+            let path = url.resolvingSymlinksInPath()
+            return path.path == "/System/Library/Wallpapers/.default/DefaultAerial.heic"
+                && CGImageSourceCreateWithURL(path as CFURL, nil) != nil
+        }
+
         var restorable: Bool {
             let path = url.resolvingSymlinksInPath()
             guard isSinglePicture, url.isFileURL, !path.path.hasPrefix("/System/"),
@@ -58,6 +67,7 @@ final class SystemWallpaperManager: ObservableObject {
 
     @Published private(set) var currentImage: ImageState?
     @Published private(set) var canRestore = false
+    @Published private(set) var restoresStillOnly = false
     @Published private(set) var hasConflict = false
     @Published private(set) var explanation = ""
     @Published private(set) var message = ""
@@ -147,6 +157,7 @@ final class SystemWallpaperManager: ObservableObject {
         if currentImage != now { message = "" }
         currentImage = now
         canRestore = false
+        restoresStillOnly = false
         hasConflict = false
         guard let now else { explanation = "无法读取当前墙纸或显示选项，仅供预览。"; return }
         if fm.fileExists(atPath: journal.path) {
@@ -157,9 +168,12 @@ final class SystemWallpaperManager: ObservableObject {
                 return
             }
             canRestore = true
-            explanation = "系统已使用橘猫静帧。锁屏显示请在 Mac 上核对。"
-        } else if !now.restorable || now.url.path.hasPrefix(root.path + "/") {
-            explanation = "无法保证恢复原墙纸的全部效果，仅供预览。支持单张 JPG 或 PNG 图片。"
+            restoresStillOnly = saved.original.isSystemAerial
+            explanation = restoresStillOnly
+                ? "已应用橘猫墙纸。恢复原图后，可在系统设置中重新选择动态效果。"
+                : "已应用橘猫墙纸。锁屏画面由 macOS 决定。"
+        } else if (!now.restorable && !now.isSystemAerial) || now.url.path.hasPrefix(root.path + "/") {
+            explanation = "暂时无法备份这张墙纸。请先在系统设置中选择单张 JPG 或 PNG。"
         } else if poster.flatMap({ NSImage(contentsOf: $0) }) == nil {
             explanation = "缺少初雪橘猫静帧。"
         } else {
@@ -181,10 +195,14 @@ final class SystemWallpaperManager: ObservableObject {
 
     /// Only called after explicit confirmation of the image shown in the preview.
     @discardableResult
-    func apply(confirmed: ImageState) -> Bool {
+    func apply(confirmed: ImageState, acceptStillOnly: Bool = false) -> Bool {
         refresh()
         guard canApply, currentImage == confirmed, let poster else {
             message = "墙纸或显示器已变化，请重新核对。"
+            return false
+        }
+        guard !confirmed.isSystemAerial || acceptStillOnly else {
+            message = "请先确认原墙纸只能备份静态画面。"
             return false
         }
         let saved = Receipt(original: confirmed, folder: UUID())
@@ -193,7 +211,7 @@ final class SystemWallpaperManager: ObservableObject {
             try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.copyItem(at: confirmed.url.resolvingSymlinksInPath(), to: saved.backup(in: root))
             try fm.copyItem(at: poster, to: target)
-            guard read() == confirmed, fm.contentsEqual(atPath: confirmed.url.path, andPath: saved.backup(in: root).path) else { throw CocoaError(.fileReadUnknown) }
+            guard read() == confirmed, fm.contentsEqual(atPath: confirmed.url.resolvingSymlinksInPath().path, andPath: saved.backup(in: root).path) else { throw CocoaError(.fileReadUnknown) }
             try JSONEncoder().encode(saved).write(to: journal, options: .atomic)
             try write(ImageState(display: confirmed.display, url: target, options: Data()))
             refresh()
@@ -217,10 +235,14 @@ final class SystemWallpaperManager: ObservableObject {
         do {
             let backup = saved.backup(in: root)
             let original = saved.original
-            let same = fm.contentsEqual(atPath: original.url.path, andPath: backup.path)
+            let same = fm.contentsEqual(atPath: original.url.resolvingSymlinksInPath().path, andPath: backup.path)
             let destination = ImageState(display: original.display, url: same ? original.url : backup,
                                          options: original.options)
-            guard destination.restorable, read() == currentImage else { throw CocoaError(.fileReadUnknown) }
+            let aerial = original.isSystemAerial
+            let readable = aerial
+                ? CGImageSourceCreateWithURL(destination.url as CFURL, nil) != nil
+                : destination.restorable
+            guard readable, read() == currentImage else { throw CocoaError(.fileReadUnknown) }
             try write(destination)
             guard let restored = read(), restored.display == destination.display,
                   restored.url == destination.url else { throw CocoaError(.fileReadUnknown) }
@@ -230,7 +252,8 @@ final class SystemWallpaperManager: ObservableObject {
             try fm.removeItem(at: journal)
             if same { try? fm.removeItem(at: backup.deletingLastPathComponent()) }
             refresh()
-            message = same ? "已恢复原系统墙纸。" : "原文件已变更，已从备份恢复画面。"
+            message = aerial ? "已恢复原图。如需动态效果，请在系统设置中重新选择原墙纸。"
+                : (same ? "已恢复原系统墙纸。" : "原文件已变更，已从备份恢复画面。")
             return true
         } catch {
             refresh()
