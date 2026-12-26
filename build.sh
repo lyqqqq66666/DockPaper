@@ -94,10 +94,13 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
 </plist>
 EOF
 
-cp -R Wallpaper "$RESOURCES_DIR/"
+mkdir -p "$RESOURCES_DIR/Wallpaper"
+cp Wallpaper/index.html Wallpaper/*.png Wallpaper/Lock.mp4 "$RESOURCES_DIR/Wallpaper/"
 saver="$RESOURCES_DIR/SnowKitten.saver/Contents"
 mkdir -p "$saver/MacOS" "$saver/Resources"
 cp Saver/Info.plist "$saver/"
+cp LICENSE "$RESOURCES_DIR/LICENSE"
+cp LICENSE "$saver/Resources/LICENSE"
 cp Saver/LockStill.png Saver/thumbnail.png Saver/thumbnail@2x.png Saver/preview.png "$saver/Resources/"
 if [ -d "Saver/zh_CN.lproj" ]; then
   cp -R Saver/zh_CN.lproj "$saver/Resources/"

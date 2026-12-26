@@ -15,6 +15,14 @@
 
 ---
 
+**[下载最新版](https://github.com/lyqqqq66666/DockPaper/releases/latest) · [更新日志](CHANGELOG.md) · [历史版本](https://github.com/lyqqqq66666/DockPaper/releases)**
+
+## v0.6.0 体验版
+
+右键菜单栏的爪子图标，可以暂停全部桌面效果，或在「锁屏与屏保」中将系统墙纸换成「初雪橘猫」。默认退出后保留当前墙纸和屏保，可在「通用」修改。
+
+从 v0.5.0 升级时，先退出旧版再替换应用。打开「锁屏与屏保」，按提示更新屏保并核对系统选择。
+
 ## ⚠️ 测试与兼容说明
 
 测试设备为 **MacBook Pro 14"（Apple M5 Pro）**。最低部署版本保持 macOS 26.0。
@@ -60,7 +68,7 @@
 
 适用系统：**macOS 26.0 (Tahoe) 及以上**（Universal 通用二进制同时包含 `arm64` 与 `x86_64`）。
 
-1. 前往仓库右侧 **Releases** 下载最新的 `DockPaper-<version>-universal.dmg` 及 `SHA256SUMS.txt`。
+1. 前往 [Releases](https://github.com/lyqqqq66666/DockPaper/releases/latest) 下载 `DockPaper-0.6.0-universal.dmg` 及 `SHA256SUMS.txt`。
 2. 双击打开 `.dmg` 磁盘映像，将 **`DockPaper.app`** 拖入右侧 **`Applications`（应用程序）** 文件夹并打开。
 
 > **首次打开安全提示说明（开源项目暂未申请 Apple Developer ID 付费公证）：**
