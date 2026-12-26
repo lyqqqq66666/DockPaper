@@ -8,6 +8,23 @@ enum PanelChecks {
     static func main() {
         NSApplication.shared.setActivationPolicy(.prohibited)
         let delegate = AppDelegate()
+        let menu = delegate.quickMenu()
+        let items = menu.items.filter { !$0.title.isEmpty }.map(\.title)
+        precondition(items == ["关闭程序坞装饰", "打开管理窗口…", "摇一摇抖雪", "暂停 1 小时",
+                               "暂停所有动态效果", "锁屏与屏保…", "恢复系统外观…", "退出 DockPaper"])
+        precondition(menu.items.last?.keyEquivalent == "q")
+        let config = AppConfig.shared
+        let deadline = Date().addingTimeInterval(3600)
+        config.pausedUntil = deadline
+        let pause = menu.indexOfItem(withTitle: "暂停所有动态效果")
+        menu.performActionForItem(at: pause)
+        precondition(config.runtimeState == .allPaused && !config.canShakeNow && config.enabled)
+        let pausedMenu = delegate.quickMenu()
+        precondition(pausedMenu.item(withTitle: "摇一摇抖雪")?.isEnabled == false)
+        pausedMenu.performActionForItem(at: pausedMenu.indexOfItem(withTitle: "恢复所有动态效果"))
+        precondition(config.pausedUntil == deadline && config.runtimeState == .paused(until: deadline))
+        config.pausedUntil = nil
+        config.refreshRuntimeState()
         let native = delegate.setupControlPanel()
         precondition(!native.hasShadow && !native.isOpaque && native.backgroundColor == .clear)
         for height: CGFloat in [340, 525, 400] {

@@ -68,7 +68,7 @@ final class DockOverlayController {
         schedulePauseTimerIfNeeded()
 
         // If disabled or explicitly paused, stop ALL periodic polling & tear down overlay immediately
-        if !config.enabled || (config.pausedUntil ?? .distantPast) > Date() {
+        if config.allEffectsPaused || !config.enabled || (config.pausedUntil ?? .distantPast) > Date() {
             stopEnvTimer()
             destroyWindow()
             return

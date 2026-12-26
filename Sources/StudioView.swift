@@ -190,7 +190,7 @@ struct StudioView: View {
         case .music: return "Apple 音乐连接状态、进度、封面与授权排障"
         case .library: return "以稳定主题 ID 管理的本地主题与兼容性信息"
         case .performance: return "供电、热状态、省电模式与帧率门控策略"
-        case .general: return "开机自启、辅助功能自动定位与开源项目信息"
+        case .general: return "开机自启、界面外观与退出行为"
         }
     }
 
@@ -264,7 +264,7 @@ struct StudioView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("运行概况").font(.system(size: 14, weight: .semibold))
-                    statusRow("桌面壁纸", paper.enabled ? "已开启（\(themeStore.desktopEntry.displayName)）" : "已关闭")
+                    statusRow("桌面壁纸", config.allEffectsPaused && paper.enabled ? "动态效果已暂停" : paper.enabled ? "已开启（\(themeStore.desktopEntry.displayName)）" : "已关闭")
                     statusRow("供电 / 热状态", "\(paper.power.powerSourceTitle) · \(paper.power.thermalTitle)")
                     statusRow("辅助功能定位", config.isUsingAccessibility ? "自动" : "估算")
                 }
@@ -293,6 +293,7 @@ struct StudioView: View {
                         Text("初雪 · 雾蓝").tag(ThemeID.firstSnow)
                         Text("蓝紫").tag(ThemeID.violetMist)
                     }
+                    .labelsHidden()
                     .pickerStyle(.segmented)
                     .frame(width: 240)
                 }
@@ -629,7 +630,7 @@ struct StudioView: View {
                 statusRow("热状态", paper.power.thermalTitle)
                 statusRow("系统低电量模式", ProcessInfo.processInfo.isLowPowerModeEnabled ? "已开启（自动暂停动画）" : "未开启")
                 statusRow("减少动态效果", reduceMotion ? "已开启（暂停部分动画）" : "未开启")
-                statusRow("音乐轮询策略", paper.connected ? (paper.track.playing ? "播放中 · 每 2 秒" : "已暂停 · 每 6 秒") : "未连接 · 0 次")
+                statusRow("音乐轮询策略", config.allEffectsPaused ? "动态效果已暂停 · 0 次" : paper.connected ? (paper.track.playing ? "播放中 · 每 2 秒" : "已暂停 · 每 6 秒") : "未连接 · 0 次")
                 Text("说明：当前仅在 Apple M5 Pro（macOS 26.6）完成真机运行核验；Intel（x86_64）与无风扇 MacBook Air 实机耗电待补测。").font(.system(size: 11.5)).foregroundStyle(.secondary)
             }
             .padding(18)
@@ -650,6 +651,7 @@ struct StudioView: View {
                             Text(mode.title).tag(mode)
                         }
                     }
+                    .labelsHidden()
                     .pickerStyle(.segmented)
                     .frame(width: 240)
                 }
@@ -664,6 +666,19 @@ struct StudioView: View {
                         Button("打开登录项设置") { SMAppService.openSystemSettingsLoginItems() }.buttonStyle(.link)
                     }
                 }
+                PanelDivider()
+                HStack {
+                    Text("退出时的行为").font(.system(size: 13, weight: .medium))
+                    Spacer()
+                    Picker("退出时的行为", selection: $config.quitBehavior) {
+                        ForEach(QuitBehavior.allCases, id: \.self) { option in
+                            Text(option.title).tag(option)
+                        }
+                    }.labelsHidden().fixedSize()
+                }
+                Text(config.quitBehavior.detail)
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 PanelDivider()
                 statusRow("运行模式", "菜单栏常驻（LSUIElement）· 点击穿透覆盖层")
                 statusRow("辅助功能定位", config.isUsingAccessibility ? "已授权（自动）" : "未授权（估算）")

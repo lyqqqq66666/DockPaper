@@ -106,7 +106,10 @@ struct ControlPanelView: View {
                     Text("DockPaper").font(.system(size: 14.5, weight: .bold))
                     HStack(spacing: 5) {
                         Text(config.statusMessage).foregroundStyle(.secondary)
-                        if config.pausedUntil != nil {
+                        if config.allEffectsPaused {
+                            Button("恢复效果") { config.allEffectsPaused = false }
+                                .buttonStyle(.plain).foregroundStyle(.blue)
+                        } else if config.pausedUntil != nil {
                             Button("立即恢复") { config.pausedUntil = nil }
                                 .buttonStyle(.plain).foregroundStyle(.blue)
                         }

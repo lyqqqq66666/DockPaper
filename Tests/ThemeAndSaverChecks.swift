@@ -179,11 +179,11 @@ enum ThemeAndSaverChecks {
         let poster = URL(fileURLWithPath: fm.currentDirectoryPath + "/Saver/LockStill.png")
         try fm.copyItem(at: URL(fileURLWithPath: fm.currentDirectoryPath + "/Saver/preview.png"), to: first)
         let original = State(display: "main", url: first, options: Data([7]))
-        let config = try PropertyListSerialization.data(fromPropertyList:
+        let wallpaperConfig = try PropertyListSerialization.data(fromPropertyList:
             ["type": "imageFile", "url": ["relative": first.absoluteString]], format: .binary, options: 0)
         for shuffle in ["$null", "rotating"] {
             let store = try PropertyListSerialization.data(fromPropertyList: ["SystemDefault": ["Desktop": [
-                "Content": ["Choices": [["Provider": "com.apple.wallpaper.choice.image", "Configuration": config]],
+                "Content": ["Choices": [["Provider": "com.apple.wallpaper.choice.image", "Configuration": wallpaperConfig]],
                             "Shuffle": shuffle]]]], format: .binary, options: 0)
             precondition(SystemWallpaperManager.fixedImage(first, in: store) == (shuffle == "$null"))
         }
@@ -219,6 +219,61 @@ enum ThemeAndSaverChecks {
         screen.reject = true
         precondition(!sync.apply(confirmed: original) && screen.state == original && sync.canApply)
         screen.reject = false
+        precondition(sync.apply(confirmed: original))
+        // Exercise quit and recovery through an isolated fake desktop. Never
+        // launch settings, terminate the app, or write to a real display.
+        let config = AppConfig.shared
+        let prior = UserDefaults.standard.object(forKey: QuitBehavior.key)
+        defer {
+            config.quitBehavior = .keep
+            UserDefaults.standard.set(prior, forKey: QuitBehavior.key)
+        }
+        var prompts = 0
+        var settingsOpened = false
+        func run(_ choice: ExitFlow.Choice, manual: Bool = false) -> Bool {
+            ExitFlow.run(manual: manual, config: config, wallpaper: sync, prompt: { _, _, choices in
+                prompts += 1
+                precondition(choices.contains(choice))
+                return choice
+            }, settings: { settingsOpened = true })
+        }
+        UserDefaults.standard.set("unknown", forKey: QuitBehavior.key)
+        precondition(QuitBehavior.load(from: .standard) == .keep)
+        let before = screen.state
+        config.quitBehavior = .keep
+        precondition(run(.cancel) && prompts == 0 && screen.state == before)
+        config.quitBehavior = .ask
+        precondition(QuitBehavior.load(from: .standard) == .ask)
+        precondition(!run(.cancel) && run(.keep) && screen.state == before)
+        precondition(!run(.settings, manual: true) && settingsOpened && screen.state == before)
+        let changed = State(display: "main", url: poster, options: Data())
+        let writesBeforePrompt = screen.writes
+        var attempts = 0
+        let shouldQuit = ExitFlow.run(manual: false, config: config, wallpaper: sync, prompt: { _, _, _ in
+            attempts += 1
+            screen.state = changed
+            return attempts == 1 ? .restoreQuit : .cancel
+        })
+        precondition(!shouldQuit && attempts == 2 && screen.state == changed && screen.writes == writesBeforePrompt)
+        screen.state = before
+        config.quitBehavior = .restore
+        screen.reject = true
+        precondition(!run(.cancel) && sync.canRestore)
+        precondition(run(.keep) && sync.canRestore)
+        screen.reject = false
+        screen.state = State(display: "main", url: poster, options: Data())
+        precondition(!run(.cancel) && screen.state?.url == poster)
+        screen.state = before
+        let count = prompts
+        precondition(run(.cancel) && screen.state == original && prompts == count)
+        precondition(run(.cancel) && prompts == count)
+        config.quitBehavior = .ask
+        precondition(!run(.cancel) && run(.keep))
+        precondition(sync.apply(confirmed: original))
+        precondition(run(.restoreQuit) && screen.state == original && !config.allEffectsPaused)
+        precondition(sync.apply(confirmed: original))
+        precondition(!run(.restore, manual: true) && config.allEffectsPaused && screen.state == original)
+        config.allEffectsPaused = false
         precondition(sync.apply(confirmed: original))
         let managed = screen.state!
         let relaunched = manager()

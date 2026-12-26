@@ -28,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var localClickMonitor: Any?
     private var globalClickMonitor: Any?
     private var keyMonitor: Any?
+    private var quitMonitor: Any?
+    private var handlingExit = false
 
     private var notificationObservers: [NSObjectProtocol] = []
     private var workspaceObservers: [NSObjectProtocol] = []
@@ -45,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.schedulePanelResize(animated: true)
         }
 
+        config.onEffectsPauseChange = { PaperModel.shared.effectsPauseChanged() }
         config.onIntentOrStateChange = { [weak self] in
             self?.overlayController.evaluateLifecycle(forceLayout: false)
             self?.updateStatusIconAppearance()
@@ -67,10 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         config.onSpiralRequested = { [weak self] in
             self?.overlayController.triggerSpiral()
         }
-        config.onQuitRequested = { [weak self] in
-            self?.config.flushDefaultsNow()
-            NSApp.terminate(nil)
-        }
+        config.onQuitRequested = { [weak self] in self?.quitApp() }
         config.$statusMessage
             .removeDuplicates()
             .sink { [weak self] _ in
@@ -360,8 +360,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showQuickMenu(from button: NSStatusBarButton) {
         hideControlPanel()
-        let menu = NSMenu()
+        guard let event = NSApp.currentEvent else { return }
+        NSMenu.popUpContextMenu(quickMenu(), with: event, for: button)
+    }
 
+    func quickMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
         let toggleTitle = config.enabled ? "关闭程序坞装饰" : "启用程序坞装饰"
         let toggleItem = NSMenuItem(title: toggleTitle, action: #selector(toggleEnabled), keyEquivalent: "")
         toggleItem.target = self
@@ -370,16 +375,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let studioItem = NSMenuItem(title: "打开管理窗口…", action: #selector(openStudio), keyEquivalent: ",")
         studioItem.target = self
         menu.addItem(studioItem)
+        menu.addItem(.separator())
 
         let shakeItem = NSMenuItem(title: "摇一摇抖雪", action: #selector(shakeAction), keyEquivalent: "")
         shakeItem.target = self
         shakeItem.isEnabled = config.canShakeNow
         menu.addItem(shakeItem)
 
-        let pauseTitle = config.pausedUntil != nil ? "立即恢复" : "暂停 1 小时"
+        let pauseTitle = config.pausedUntil != nil ? "取消定时暂停" : "暂停 1 小时"
         let pauseItem = NSMenuItem(title: pauseTitle, action: #selector(togglePauseOneHour), keyEquivalent: "")
         pauseItem.target = self
+        pauseItem.isEnabled = config.pausedUntil != nil || config.enabled
         menu.addItem(pauseItem)
+        let all = NSMenuItem(title: config.allEffectsPaused ? "恢复所有动态效果" : "暂停所有动态效果",
+                             action: #selector(toggleAllEffects), keyEquivalent: "")
+        all.target = self
+        all.toolTip = "仅影响 DockPaper 桌面效果与程序坞装饰，保留定时暂停、音乐播放和系统屏保。"
+        menu.addItem(all)
+        menu.addItem(.separator())
+        let saver = NSMenuItem(title: "锁屏与屏保…", action: #selector(openSaver), keyEquivalent: "")
+        saver.target = self
+        menu.addItem(saver)
+        let restore = NSMenuItem(title: "恢复系统外观…", action: #selector(restoreAppearance), keyEquivalent: "")
+        restore.target = self
+        menu.addItem(restore)
 
         menu.addItem(.separator())
 
@@ -387,9 +406,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quitItem.target = self
         menu.addItem(quitItem)
 
-        if let event = NSApp.currentEvent {
-            NSMenu.popUpContextMenu(menu, with: event, for: button)
-        }
+        return menu
     }
 
     @objc private func toggleEnabled() {
@@ -412,9 +429,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc private func quitApp() {
-        config.flushDefaultsNow()
-        NSApp.terminate(nil)
+    @objc private func toggleAllEffects() { config.allEffectsPaused.toggle() }
+
+    @objc private func openSaver() { StudioWindowController.shared.show(section: .saver) }
+
+    @objc private func restoreAppearance() { handleExit(manual: true) }
+    @objc private func quitApp() { handleExit(manual: false) }
+
+    private func handleExit(manual: Bool) {
+        guard !handlingExit else { return }
+        handlingExit = true
+        defer { handlingExit = false }
+        hideControlPanel()
+        if ExitFlow.run(manual: manual, config: config) {
+            config.flushDefaultsNow()
+            NSApp.terminate(nil)
+        }
     }
 
     // MARK: - Event Monitors (Stored & Removed Cleanly)
@@ -484,6 +514,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupObservers() {
         removeObservers()
+        // The status menu only exists while its pop-up is visible.
+        quitMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, event.modifierFlags.intersection([.command, .option, .shift, .control]) == .command,
+                  event.charactersIgnoringModifiers?.lowercased() == "q",
+                  let window = event.window ?? NSApp.keyWindow,
+                  window === self.controlPanel || window === StudioWindowController.shared.window
+            else { return event }
+            if !event.isARepeat { self.quitApp() }
+            return nil
+        }
 
         let nc = NotificationCenter.default
         notificationObservers.append(
@@ -520,6 +560,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func removeObservers() {
+        if let quitMonitor { NSEvent.removeMonitor(quitMonitor); self.quitMonitor = nil }
         let nc = NotificationCenter.default
         for token in notificationObservers {
             nc.removeObserver(token)

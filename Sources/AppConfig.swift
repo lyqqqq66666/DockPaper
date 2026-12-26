@@ -51,6 +51,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable, Sendable {
 
 enum RuntimeState: Equatable {
     case disabled
+    case allPaused
     case paused(until: Date)
     case systemSuspended(reason: String) // sleep, screen sleep, session inactive, system low power
     case unsupportedOrientation(DockOrientation)
@@ -280,6 +281,21 @@ final class AppConfig: ObservableObject {
     @Published var launchAtLogin: Bool = false
     @Published var loginItemStatus: LoginItemStatus = .disabled
 
+    @Published var quitBehavior = QuitBehavior.load(from: .standard) {
+        didSet { defaults.set(quitBehavior.rawValue, forKey: QuitBehavior.key) }
+    }
+
+    // Session-only override; the separate Dock timer keeps its deadline.
+    @Published var allEffectsPaused = false {
+        didSet {
+            guard allEffectsPaused != oldValue else { return }
+            recomputeRuntimeState()
+            onIntentOrStateChange?()
+            onEffectsPauseChange?()
+        }
+    }
+    var onEffectsPauseChange: (() -> Void)?
+
     // Transient pause timer intent
     @Published var pausedUntil: Date? {
         didSet { onIntentOrStateChange?() }
@@ -313,7 +329,7 @@ final class AppConfig: ObservableObject {
         switch runtimeState {
         case .active, .activeLimited:
             return true
-        case .disabled, .paused, .systemSuspended, .unsupportedOrientation, .occluded:
+        case .disabled, .allPaused, .paused, .systemSuspended, .unsupportedOrientation, .occluded:
             return false
         }
     }
@@ -377,12 +393,15 @@ final class AppConfig: ObservableObject {
     }
 
     /// Strict precedence per handoff spec:
-    /// disabled -> paused -> sleep/lowPower -> unsupportedOrientation -> fullscreen/hidden -> limited -> active
+    /// allPaused -> disabled -> paused -> sleep/lowPower -> unsupportedOrientation -> fullscreen/hidden -> limited -> active
     private func recomputeRuntimeState() {
         let nextState: RuntimeState
         let nextMessage: String
 
-        if !enabled {
+        if allEffectsPaused {
+            nextState = .allPaused
+            nextMessage = "动态效果已暂停"
+        } else if !enabled {
             nextState = .disabled
             nextMessage = "已关闭"
         } else if let until = pausedUntil, until > Date() {

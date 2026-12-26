@@ -74,6 +74,7 @@ final class SystemWallpaperManager: ObservableObject {
     var canApply: Bool { currentImage != nil && explanation.isEmpty && !canRestore }
     let poster: URL?
     private let root: URL
+    var hasRestoreRecord: Bool { fm.fileExists(atPath: journal.path) }
     private var journal: URL { root.appendingPathComponent("Restore.json") }
     private let read: @MainActor () -> ImageState?
     private let write: @MainActor (ImageState) throws -> Void

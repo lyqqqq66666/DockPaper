@@ -196,7 +196,16 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
     refresh = true
     track = PaperTrack(status: connected ? "请打开音乐" : "音乐未连接", art: "")
   }
+  func effectsPauseChanged() {
+    generation += 1
+    refresh = true
+    layout()
+    rescheduleMusicTimer()
+    if !AppConfig.shared.allEffectsPaused { request(.read) }
+  }
+
   func request(_ action: MusicAction) {
+    if case .read = action, sleeping || AppConfig.shared.allEffectsPaused { return }
     guard connected, !denied else { return }
     if case .read = action, pending > 0 { return }
     guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty
@@ -214,7 +223,10 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
     Task {
       var result = await bridge.read(action, refresh: force)
       pending -= 1
-      guard generation == token else { return }
+      guard generation == token else {
+        if pending == 0 && refresh && !sleeping { request(.read) }
+        return
+      }
       denied = result.status.contains("授权")
       refresh = false
       if result.art == nil { result.art = track.art }
@@ -295,7 +307,7 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
       connected: connected,
       playing: track.playing,
       visible: visible || NSApp.isActive,
-      sleeping: sleeping
+      sleeping: sleeping || AppConfig.shared.allEffectsPaused
     )
     guard desired != currentPollInterval else { return }
     timer?.invalidate()
@@ -333,6 +345,7 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
       contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
       defer: false)
     p.level = NSWindow.Level(rawValue: level)
+    p.isReleasedWhenClosed = false
     p.isOpaque = false
     p.backgroundColor = .clear
     p.hasShadow = false
@@ -341,9 +354,15 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
     return p
   }
   @objc func layout() {
-    guard enabled, let frame = NSScreen.screens.first?.frame else {
-      desktop?.orderOut(nil)
-      transport?.orderOut(nil)
+    guard enabled, !AppConfig.shared.allEffectsPaused, let frame = NSScreen.screens.first?.frame else {
+      if let desktop {
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: desktop)
+      }
+      web?.navigationDelegate = nil
+      web?.stopLoading()
+      desktop?.contentView = nil
+      desktop?.close()
+      transport?.close()
       desktop = nil
       web = nil
       transport = nil
