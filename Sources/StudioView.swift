@@ -106,25 +106,31 @@ struct StudioView: View {
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 204, max: 240)
         } detail: {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    pageHeader
-                    switch selection {
-                    case .overview: overviewPage
-                    case .wallpaper: wallpaperPage
-                    case .saver: saverPage
-                    case .dock: dockPage
-                    case .companions: companionsPage
-                    case .music: musicPage
-                    case .library: libraryPage
-                    case .performance: performancePage
-                    case .general: generalPage
+            VStack(spacing: 0) {
+                pageHeader
+                    .padding([.horizontal, .top], 24)
+                    .padding(.bottom, 12)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        switch selection {
+                        case .overview: overviewPage
+                        case .wallpaper: wallpaperPage
+                        case .saver: saverPage
+                        case .dock: dockPage
+                        case .companions: companionsPage
+                        case .music: musicPage
+                        case .library: libraryPage
+                        case .performance: performancePage
+                        case .general: generalPage
+                        }
                     }
+                    .padding([.horizontal, .bottom], 24)
+                    .padding(.top, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(24)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(studioBackground)
+            .ignoresSafeArea(.container, edges: .top)
         }
         .navigationSplitViewStyle(.balanced)
         .onAppear {
