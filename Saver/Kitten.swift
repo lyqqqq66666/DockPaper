@@ -1,13 +1,15 @@
 import AVFoundation
 import ScreenSaver
 
-@objc(SnowKitten)
-final class SnowKitten: ScreenSaverView {
+// The legacy host may keep an older class loaded across upgrades. Keep this
+// name unique per plugin build and in sync with NSPrincipalClass.
+@objc(DockPaperKittenV4)
+final class DockPaperKittenV4: ScreenSaverView {
   private var player: AVQueuePlayer?
   private var loop: AVPlayerLooper?
   private var surface: AVPlayerLayer?
   // Some hosts draw the preview before calling startAnimation.
-  private lazy var poster = Bundle(for: SnowKitten.self)
+  private lazy var poster = Bundle(for: DockPaperKittenV4.self)
     .url(forResource: "LockStill", withExtension: "png").flatMap(NSImage.init(contentsOf:))
 
   override func draw(_ dirtyRect: NSRect) {
@@ -19,12 +21,22 @@ final class SnowKitten: ScreenSaverView {
                            width: size.width, height: size.height))
   }
 
+  override func layout() {
+    super.layout()
+    if let surface, surface.frame != bounds {
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      surface.frame = bounds
+      CATransaction.commit()
+    }
+  }
+
   override func startAnimation() {
     super.startAnimation()
     needsDisplay = true
     if isPreview && bounds.width <= 240 && poster != nil { return }
     guard player == nil,
-      let url = Bundle(for: SnowKitten.self).url(forResource: "Lock", withExtension: "mp4")
+      let url = Bundle(for: DockPaperKittenV4.self).url(forResource: "Lock", withExtension: "mp4")
     else { return }
     let queue = AVQueuePlayer()
     queue.isMuted = true

@@ -242,7 +242,7 @@ final class ScreenSaverManager: ObservableObject {
             undo = Installation(previous: existing.first, backup: moved ? backup : nil, installed: expected)
             canRollbackInstall = true
             refreshStatus()
-            lastActionMessage = "已安装「初雪橘猫」。请在系统设置中核对选择，旧版升级后可能需要重新选中。"
+            lastActionMessage = "已安装「初雪橘猫」。若更新后仍黑屏，请保存工作，注销 Mac 后重新登录再试。"
             return true
         } catch {
             try? fm.removeItem(at: stage)
