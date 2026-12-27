@@ -1,43 +1,63 @@
 <div align="center">
-  <img src="docs/public/icon.png" width="128" height="128" alt="DockPaper App Icon" />
-  <h1>DockPaper</h1>
-  <p><strong>为你的 Mac 程序坞、桌面与屏保铺一场安静、可交互的冬日初雪</strong></p>
+  <img src="docs/public/cover.webp" width="100%" alt="DockPaper · 让你的 Mac，拥有自己的风格。蓝紫桌面上的橘猫唱片机与积雪程序坞" />
+  <p><strong>DockPaper 是一款 macOS 菜单栏工具，让你自由搭配程序坞装饰、动态壁纸和桌面伙伴。</strong></p>
   <p>
-    <img src="https://img.shields.io/badge/macOS-26.0%2B-0A84FF?logo=apple&logoColor=white" alt="macOS 26.0+" />
-    <img src="https://img.shields.io/badge/Arch-Universal%20(Apple%20Silicon%20%2B%20Intel)-34C759" alt="Universal Binary" />
-    <img src="https://img.shields.io/badge/Built%20With-Swift%206%20%2B%20SpriteKit%20%2B%20SwiftUI-F05138?logo=swift&logoColor=white" alt="Swift 6" />
-    <img src="https://img.shields.io/badge/Dependencies-Zero-8E8E93" alt="Zero Dependencies" />
-    <img src="https://img.shields.io/badge/License-MIT-lightgrey" alt="MIT License" />
+    <a href="https://github.com/lyqqqq66666/DockPaper/releases/latest"><strong>下载最新版</strong></a>　·　<a href="#themes">主题画廊</a>　·　<a href="#install">安装指南</a>　·　<a href="CHANGELOG.md">更新日志</a>
   </p>
+  <sub>macOS 26.0+　 ·　 Apple Silicon 与 Intel 通用版　 ·　 Swift 6　 ·　 MIT</sub>
 </div>
 
-无需注入或修改系统程序坞——雪花在底部程序坞（Dock）边缘轻盈飘落、自然堆积，草莓熊橘猫、围巾柴犬或小白兔在雪沿漫步、打盹、与来访的小伙伴打雪仗；同时提供配套的「初雪」动态桌面壁纸层、Apple 音乐黑胶唱片机与「初雪橘猫」屏幕保护程序。程序坞装饰允许点击穿透，退出后显示当前系统墙纸。
+## 给程序坞添一点风景
 
----
+可以保留原来的墙纸，只在底部程序坞加一层薄雪。把鼠标移到应用图标上，附近的积雪就会让开。沿着雪面划过，还能扫起一阵雪花。
 
-**[下载最新版](https://github.com/lyqqqq66666/DockPaper/releases/latest) · [更新日志](CHANGELOG.md) · [历史版本](https://github.com/lyqqqq66666/DockPaper/releases)**
+<img src="docs/public/dock.webp" width="100%" alt="鼠标沿程序坞移动，积雪在指针附近让开，橘猫在雪沿探头" />
 
-## v0.6.0 体验版
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/public/companions.webp" width="100%" alt="戴粉色帽子的橘猫和雪精灵在程序坞上互扔雪球" />
+      <br><strong>选一位桌面伙伴</strong><br>
+      橘猫、柴犬和白兔任选一位。点「试试互动」，看看今天谁来陪它玩。
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/public/vinyl.webp" width="100%" alt="动态壁纸中的橘猫眨眼、摇尾巴，黑胶唱片随播放旋转" />
+      <br><strong>让壁纸跟着音乐动起来</strong><br>
+      连接 Apple Music 后，在桌面唱片机上查看封面、切歌或点击进度条跳转。
+    </td>
+  </tr>
+</table>
 
-右键菜单栏的爪子图标，可以暂停全部桌面效果，或在「锁屏与屏保」中将系统墙纸换成「初雪橘猫」。默认退出后保留当前墙纸和屏保，可在「通用」修改。
+## 从菜单栏到管理中心
 
-从 v0.5.0 升级时，先退出旧版再替换应用。打开「锁屏与屏保」，按提示更新屏保并核对系统选择。
+点菜单栏的爪印，随手调节雪量、暖灯和风向。点右上角的四宫格，打开管理窗口，挑选壁纸、布置小镇或调整伙伴。两处设置实时同步。
 
-## ⚠️ 测试与兼容说明
+<img src="docs/public/studio.webp" width="100%" alt="左侧为程序坞装饰管理页，右侧为菜单栏快捷面板，两处都能调节雪量、暖灯和风向" />
 
-测试设备为 **MacBook Pro 14"（Apple M5 Pro）**。最低部署版本保持 macOS 26.0。
+<a id="themes"></a>
+## 主题画廊
 
-| 维度 | 当前状态 |
-| --- | --- |
-| **已真机验证** | Apple Silicon（M 系列芯片）· **macOS 26.6** |
-| **适配屏幕** | MacBook Air 13" / 13.6" / 15" 与 MacBook Pro 13" / 14" / 16"（兼顾顶部刘海、ProMotion 帧率封顶与小屏窗口自适应收紧） |
-| **Intel (`x86_64`)** | `./build.sh --universal` 已支持构建 `arm64 + x86_64` 双架构通用二进制并通过严格签名校验；**Intel 实机发热与耗电表现待社区/真机补测** |
-| **macOS 15–25** | 代码已保留 `NSVisualEffectView` 等 `#available(macOS 26.0, *)` 磨砂降级路径，待独立环境实测后再评估下调最低系统版本 |
-| **macOS 27** | 27.3.1（Apple M5 Pro）已检查应用启动、程序坞定位、管理窗口和屏保选择读取。屏保插件已在独立窗口中验证播放，系统全屏、锁屏和多显示器仍待实测。 |
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/public/theme-first-snow.webp" width="100%" alt="初雪主题，雾蓝色光带衬托着橘猫和唱片机" />
+      <br><strong>初雪</strong> · 动态壁纸与配套屏保<br>
+      雾蓝色桌面，可搭配「初雪橘猫」屏保。屏保需单独安装并在系统设置中选择。
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/public/theme-violet.webp" width="100%" alt="蓝紫主题，紫色光晕与深蓝渐变背景" />
+      <br><strong>蓝紫</strong> · 动态壁纸<br>
+      把桌面换成蓝紫色光晕，保留当前屏保。唱片机可切换紧凑布局，也能左右移动。
+    </td>
+  </tr>
+</table>
 
----
+<sub>以上画面基于应用素材和离屏渲染制作。程序坞图标、曲目信息和界面状态为演示示例。</sub>
 
-## ✨ 核心特性
+程序坞装饰支持点击穿透，不改写系统 Dock 偏好。动态壁纸默认关闭，开启后覆盖主显示器的桌面背景。要更换系统墙纸，需在「锁屏与屏保」中另行确认。
+
+<details>
+<summary>查看手势、装饰、屏保与节能机制</summary>
 
 - **程序坞物理积雪与悬停局部融雪避让**
   - 多层景深雪花随风向飘落并在程序坞顶沿自然堆积，带柔和前檐阴影与底边薄雪纹。
@@ -60,9 +80,12 @@
   - **零侵入**：绝不写入 `com.apple.dock` 系统偏好，绝不重启 `Dock` 进程，绝不调用私有锁屏 API；**完全离线、零联网请求、零遥测采集**。
   - **智能停表与降帧**：睡眠、熄屏、会话切离、系统低电量模式、全屏应用或程序坞隐藏时自动暂停渲染与音乐轮询；接入 `ProcessInfo.thermalState`，机身偏热时自动临时降帧保护电池与无风扇机型。
 
----
+</details>
 
+<a id="install"></a>
 ## 📦 下载与安装
+
+**从 v0.5.0 升级** 请先退出旧版再替换应用。打开「锁屏与屏保」，按提示更新屏保并核对系统选择。
 
 ### 方式一：直接下载 DMG 安装包（推荐）
 
@@ -85,7 +108,8 @@
 
 > 请帮我从 GitHub 仓库 `lyqqqq66666/DockPaper` 的最新 Release 安装 DockPaper：先检查我的 macOS 版本与芯片架构，下载最新的 universal `.dmg` 安装包与 `SHA256SUMS.txt`，校验 SHA-256，挂载 DMG 后对 `DockPaper.app` 执行 `codesign --verify --deep --strict` 校验，确认无误后复制到 `/Applications` 并卸载 DMG；不要修改我的系统墙纸、程序坞偏好、屏保或关闭全局 Gatekeeper，如遇拦截请提示我到「系统设置 → 隐私与安全性」手动允许。
 
-### 方式三：从源码编译构建
+<details>
+<summary>方式三 · 从源码编译构建</summary>
 
 需要先安装支持 Swift 6 的 Xcode 或 Apple 官方命令行工具（`xcode-select --install`）：
 
@@ -105,7 +129,19 @@ open DockPaper.app
 
 > 注：若仓库位于「文稿 / 桌面 / iCloud 云盘」目录下，`build.sh` 会自动把真实签名产物放在 `~/Library/Developer/DockPaper/Builds/` 并在仓库根目录生成 `DockPaper.app` 软链接，避免云盘写入的 `FinderInfo` 扩展属性破坏 `codesign --strict` 校验。
 
----
+</details>
+
+## ⚠️ 测试与兼容说明
+
+测试设备为 **MacBook Pro 14"（Apple M5 Pro）**。最低部署版本保持 macOS 26.0。
+
+| 维度 | 当前状态 |
+| --- | --- |
+| **已真机验证** | Apple Silicon（M 系列芯片）· **macOS 26.6** |
+| **适配屏幕** | MacBook Air 13" / 13.6" / 15" 与 MacBook Pro 13" / 14" / 16"（兼顾顶部刘海、ProMotion 帧率封顶与小屏窗口自适应收紧） |
+| **Intel (`x86_64`)** | `./build.sh --universal` 已支持构建 `arm64 + x86_64` 双架构通用二进制并通过严格签名校验；**Intel 实机发热与耗电表现待社区/真机补测** |
+| **macOS 15–25** | 代码已保留 `NSVisualEffectView` 等 `#available(macOS 26.0, *)` 磨砂降级路径，待独立环境实测后再评估下调最低系统版本 |
+| **macOS 27** | 27.3.1（Apple M5 Pro）已检查应用启动、程序坞定位、管理窗口和屏保选择读取。屏保插件已在独立窗口中验证播放，系统全屏、锁屏和多显示器仍待实测。 |
 
 ## 🕹️ 使用与权限说明
 
@@ -125,9 +161,12 @@ open DockPaper.app
   - **辅助功能（可选）**：仅用于读取程序坞精确实时边界（显示为「自动」）；未授予时自动退回屏幕可用区与图标数智能「估算」模式，并支持手动微调。
   - **自动化控制 Music（可选）**：仅在开启「连接 Apple 音乐」时请求，用于读取曲目封面与控制播放；未连接或音乐未运行时零轮询。
 
----
+## 开发与测试
 
-## 🧪 回归检查
+<details>
+<summary>查看回归检查与项目结构</summary>
+
+### 🧪 回归检查
 
 `./test.sh` 会在隔离临时目录以 `Swift 6` + `-warnings-as-errors` 编译并执行 8 组自动化检查（不会修改你的真实屏保目录、系统设置或触发音乐授权弹窗）：
 
@@ -142,7 +181,7 @@ open DockPaper.app
 
 ---
 
-## 📁 目录结构
+### 📁 目录结构
 
 ```text
 .
@@ -176,13 +215,13 @@ open DockPaper.app
 ├── assets/                          # 应用图标 AppIcon.icns 与 2.5D 角色/小镇精灵图资源
 ├── Tests/                           # 8 组 Swift 6 自动化回归测试套件
 ├── Tools/render_lock.py             # 屏保循环视频离线导出脚本
-├── docs/public/icon.png             # README 公开展示图标
+├── docs/public/                     # README 封面、动图与主题预览
 ├── build.sh                         # 本地签名构建与 --universal 双架构打包脚本
 ├── test.sh                          # 自动化测试执行脚本
 └── LICENSE                          # MIT 开源许可证
 ```
 
----
+</details>
 
 ## 📜 开源协议与致谢
 
