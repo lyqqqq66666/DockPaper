@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/dockpaper-tests.XXXXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
+bash Tests/EnergyBudgetChecks.sh
 sources=()
 for f in Sources/*.swift; do
   if [[ "$f" != "Sources/main.swift" ]]; then sources+=("$f"); fi

@@ -179,6 +179,8 @@ open DockPaper.app
 7. `WinterSettingsChecks` — 配置持久化迁移、内置美术资源完整性与四档村庄独立布局
 8. `WinterSnowTests` — 积雪高度图、上限钳制、横扫与融雪物理几何
 
+`./test.sh` 还会用合成样本检查能耗预算判定。修改动画、渲染或后台任务后，请按[能耗验收指南](docs/public/energy.md)在同一台 Mac 上分别运行新旧版本的渲染探针。离屏检查不能代替真机能耗对比。
+
 ---
 
 ### 📁 目录结构
