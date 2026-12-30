@@ -88,6 +88,19 @@ struct EnvironmentSnapshot: Equatable {
     var hasCatSprites: Bool = false
     var hasPropSprites: Bool = false
     var isMagnificationActive: Bool = false
+
+    var systemSuspended: Bool {
+        isSystemSleeping || isScreenSleeping || isSessionInactive || isSystemLowPower
+    }
+
+    var desktopSuspended: Bool {
+        // A side Dock uses a hidden placeholder for the unsupported snow layout.
+        systemSuspended || isFullscreen || (orientation == .bottom && isDockHidden)
+    }
+
+    var power: PowerSnapshot {
+        PowerSnapshot(thermalState: thermalState, isOnBattery: isOnBattery, isSystemLowPower: isSystemLowPower)
+    }
 }
 
 /// Shared constants for the 12 production 2.5D PNG sprites (Section 07).
@@ -231,6 +244,7 @@ final class AppConfig: ObservableObject {
     /// User preference for capping FPS to 30fps (distinct from system Low Power Mode suspension)
     @Published var lowPowerMode: Bool {
         didSet {
+            if oldValue != lowPowerMode { onEnergyChange?() }
             scheduleSave()
             onIntentOrStateChange?()
         }
@@ -295,6 +309,7 @@ final class AppConfig: ObservableObject {
         }
     }
     var onEffectsPauseChange: (() -> Void)?
+    var onEnergyChange: (() -> Void)?
 
     // Transient pause timer intent
     @Published var pausedUntil: Date? {
@@ -384,8 +399,10 @@ final class AppConfig: ObservableObject {
         next.hasCatSprites = SpriteManifest.hasCatSprites
         next.hasPropSprites = SpriteManifest.hasPropSprites
         guard next != env else { return }
+        let energyChanged = env.desktopSuspended != next.desktopSuspended || env.power != next.power
         env = next
         recomputeRuntimeState()
+        if energyChanged { onEnergyChange?() }
     }
 
     func refreshRuntimeState() {

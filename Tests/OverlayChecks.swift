@@ -121,6 +121,21 @@ enum OverlayChecks {
         point(parked)
         advance(0.2)
         checkGap(replacement, scene, size)
+        point(away)
+        config.catEnabled = false
+        config.visitorsEnabled = false
+        config.winter.decorations = [.pine]
+        scene.syncConfig()
+        advance(5)
+        precondition(scene.canPauseCompletely)
+        config.winter.decorations = [.pine, .lights]
+        scene.syncConfig()
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            precondition(!scene.canPauseCompletely)
+        }
+        config.lightLevel = 0
+        scene.syncConfig()
+        precondition(scene.canPauseCompletely)
         print("Overlay and lifecycle checks passed")
     }
 

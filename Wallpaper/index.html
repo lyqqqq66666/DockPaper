@@ -13,7 +13,7 @@
   }
   #bg {
     background: center/cover url(mist.png);
-    animation: wave 26s ease-in-out alternate infinite;
+    animation: wave 26s ease-in-out alternate infinite paused;
   }
   .violet #bg {
     filter: saturate(1.72) hue-rotate(21deg) brightness(0.89);
@@ -39,9 +39,10 @@
 <canvas width="1600" height="1000"></canvas>
 <script>
   const canvas = document.querySelector("canvas"),
-    g = canvas.getContext("2d"),
+    master = canvas.getContext("2d"),
     cat = new Image(),
     art = new Image();
+  let g = master;
   cat.src = "cat.png";
   const lids = new Image();
   lids.src = "lids.png";
@@ -166,14 +167,19 @@
     g.fill();
     g.restore();
   }
-  function record(a) {
+  function playerBase() {
+    halo(148, 293, 246, "#ffb57945");
     g.save();
     g.translate(361, 150);
     g.shadowColor = "#061225bb";
     g.shadowBlur = 26;
     g.shadowOffsetY = 14;
     disk(0, 0, 143, "#0c0c14");
-    g.shadowColor = "transparent";
+    g.restore();
+  }
+  function platter(a) {
+    g.save();
+    g.translate(361, 150);
     g.rotate(a);
     let v = g.createConicGradient(0, 0, 0);
     [
@@ -207,6 +213,8 @@
     disk(0, 0, 6, "#353547");
     disk(0, 0, 3, "#fbe8cd");
     g.restore();
+  }
+  function tonearm() {
     let m = grad(
       458,
       0,
@@ -274,9 +282,8 @@
     }
     g.restore();
   }
-  function player(a) {
-    halo(148, 293, 246, "#ffb57945");
-    record(a);
+  function playerFace() {
+    tonearm();
     g.save();
     g.shadowColor = "#09193080";
     g.shadowBlur = 30;
@@ -379,7 +386,17 @@
       u * (1 - u) * ((1 - u) * m - u * n)
     );
   }
-  function tail(t, desktop) {
+  // WebKit can reuse this decoded texture for all 214 rotating strips.
+  // Do not allocate it for movie export or a hidden/static desktop.
+  let fur, preparingFur;
+  function prepareFur() {
+    if (!preparingFur && typeof createImageBitmap === "function") {
+      preparingFur = cat.decode().then(() => createImageBitmap(cat))
+        .then(bitmap => { fur = bitmap; }).catch(() => { fur = cat; });
+    }
+    return preparingFur;
+  }
+  function tail(t, desktop, source) {
     const root = pose(t, 1),
       mid = pose(t - 0.055, 2),
       tip = pose(t - 0.12, 3),
@@ -394,7 +411,7 @@
         g.translate(x, y);
         g.rotate(a);
         g.drawImage(
-          cat,
+          source,
           1194 - i * 0.41,
           450 + i * 2.35,
           292,
@@ -424,7 +441,7 @@
       g.save();
       g.translate(x, y);
       g.rotate(a);
-      g.drawImage(cat, cx - 146, sy, 292, 6, -34, -1.6, 68, 2.65);
+      g.drawImage(source, cx - 146, sy, 292, 6, -34, -1.6, 68, 2.65);
       g.restore();
       x += step * sin(a) * bend;
       y -= step * cos(a) * bend;
@@ -476,7 +493,7 @@
     );
     g.restore();
   }
-  function kitten(t, u) {
+  function kitten(t, u, source = cat) {
     const cycle = t % 10;
     const blink = Math.max(
       gesture(cycle, 2.23, 0.205, 0.288, 0.29),
@@ -486,7 +503,7 @@
     const attention = gesture(cycle, 3.18, 0.88, 1.18, 1.15);
     // Paint the whole silhouette behind the actual ledge. The player and
     // snowbank supply the occlusion, including the player's rounded corner.
-    tail(t, u);
+    tail(t, u, source);
     g.save();
     const nod = gesture(cycle, 2.22, 0.39, 0.12, 0.55);
     const hx = 164 - 4 * attention;
@@ -559,7 +576,69 @@
       g.restore();
     }
   }
-  function render(t, lock, x = 200, y = 375, z = 1.23, show = true) {
+  // The export path keeps its single 1600x1000 canvas. Desktop layers use
+  // the same local coordinates, with pixel-aligned origins to avoid resampling.
+  const layers = [];
+  function layer(left, top, right, bottom) {
+    const c = document.createElement("canvas");
+    document.body.append(c);
+    const ctx = c.getContext("2d");
+    const item = { c, ctx, left, top, right, bottom };
+    layers.push(item);
+    return item;
+  }
+  // Include the full tail sweep, 246-unit halo and unscaled canvas shadows.
+  const pet = layer(-205, -260, 330, 108),
+    base = layer(-102, -5, 510, 542),
+    vinyl = layer(217, 6, 505, 294),
+    face = layer(-5, -5, 515, 310);
+  let layoutKey, lastAngle, lastSpeed, faceDirty = true;
+  function placeLayers(x, y, z) {
+    const d = devicePixelRatio;
+    const key = [x, y, z, d].join("/");
+    if (key === layoutKey) return;
+    for (const l of layers) {
+      const pad = l === face || l === base ? 80 : 2;
+      const px = Math.floor((x + z*l.left)*d) - pad;
+      const py = Math.floor((y + z*l.top)*d) - pad;
+      const c = l.c;
+      c.width = Math.ceil((x + z*l.right)*d) + pad - px;
+      c.height = Math.ceil((y + z*l.bottom)*d) + pad - py;
+      Object.assign(c.style, { left:px/d+"px", top:py/d+"px",
+        width:c.width/d+"px", height:c.height/d+"px" });
+      l.ctx.setTransform(d*z, 0, 0, d*z, d*x-px, d*y-py);
+    }
+    layoutKey = key;
+    faceDirty = true;
+    lastAngle = undefined;
+    paint(base, playerBase);
+  }
+  function paint(l, draw) {
+    g = l.ctx;
+    g.save();
+    try {
+      g.clearRect(l.left-100, l.top-100, l.right-l.left+200, l.bottom-l.top+200);
+      draw();
+    } finally {
+      g.restore();
+      g = master;
+    }
+  }
+  function render(t, lock, x = 200, y = 375, z = 1.23, show = true, desktop = false) {
+    if (desktop && !lock) {
+      if (!show) return;
+      paint(pet, () => { kitten(t, 1, fur || cat); forepaw(false, false); });
+      if (lastAngle !== angle) {
+        paint(vinyl, () => platter(angle));
+        lastAngle = angle;
+      }
+      if (faceDirty || lastSpeed !== speed) {
+        paint(face, () => { playerFace(); forepaw(false, true); });
+        faceDirty = false;
+        lastSpeed = speed;
+      }
+      return;
+    }
     g.clearRect(0, 0, innerWidth, innerHeight);
     if (lock) {
       t %= 10;
@@ -587,7 +666,7 @@
         grad(0, -10, 0, 154, "#f0faff", "#b0d0eb", "#7fa8d3"),
       );
       bank(-1110, -10, 2500, 7);
-    } else player(angle);
+    } else { playerBase(); platter(angle); playerFace(); }
     forepaw(lock, true);
     g.restore();
   }
@@ -596,20 +675,27 @@
     elapsed = 0,
     last = 0;
   function sync(options) {
+    const running = timer !== undefined;
     clearInterval(timer);
+    timer = undefined;
     const { purple, active, lock, x, y, z, show, motion, track } = options;
     document.body.classList.toggle("violet", purple);
     document.querySelector("#bg").style.animationPlayState =
       active && motion ? "running" : "paused";
+    canvas.hidden = !lock;
+    for (const l of layers) l.c.hidden = lock || !show;
+    const initialStill = !active && options.visible && !layoutKey && show;
+    if (!lock && show && (active || initialStill)) placeLayers(x, y, z);
+    faceDirty = true;
     info = track;
     playing = !!track.playing;
-    art.onload = active ? tick : null;
+    art.onload = active ? () => { faceDirty = true; tick(); } : null;
     if (track.art !== undefined && track.art !== cachedArt) {
       cachedArt = track.art;
       if (track.art) art.src = "data:image/jpeg;base64," + track.art;
       else art.removeAttribute("src");
     }
-    last = performance.now();
+    if (!running) last = performance.now();
     function tick() {
       let now = performance.now(),
         dt = Math.min(0.1, (now - last) / 1000);
@@ -617,21 +703,18 @@
       elapsed += dt;
       if (motion) {
         speed += ((playing ? 1 : 0) - speed) * dt * 5;
+        if (Math.abs(speed - Number(playing)) < 0.0001) speed = Number(playing);
         angle += speed * dt * 0.72;
       } else speed = Number(playing);
-      if (
-        canvas.width !== innerWidth * devicePixelRatio ||
-        canvas.height !== innerHeight * devicePixelRatio
-      ) {
-        canvas.width = innerWidth * devicePixelRatio;
-        canvas.height = innerHeight * devicePixelRatio;
-      }
-      g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-      render(motion ? elapsed : 0, lock, x, y, z, show);
+      render(motion ? elapsed : 0, lock, x, y, z, show, !lock);
     }
+    if (initialStill) render(0, false, x, y, z, show, true);
     if (active) {
       tick();
-      if (motion && (show || lock)) timer = setInterval(tick, 1000 / 30);
+      if (motion && (show || lock)) {
+        if (!lock) prepareFur();
+        timer = setInterval(tick, 1000 / (options.fps || 30));
+      }
     }
   }
 </script>

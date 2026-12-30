@@ -393,11 +393,36 @@ enum ThemeAndSaverChecks {
         precondition(PowerSnapshot(thermalState: .critical, isOnBattery: false, isSystemLowPower: false).shouldThrottleWallpaper)
         precondition(PowerSnapshot(thermalState: .nominal, isOnBattery: false, isSystemLowPower: true).shouldThrottleWallpaper)
 
-        precondition(PowerSnapshot.musicPollInterval(connected: false, playing: true, visible: true, sleeping: false) == nil)
-        precondition(PowerSnapshot.musicPollInterval(connected: true, playing: true, visible: true, sleeping: true) == nil)
-        precondition(PowerSnapshot.musicPollInterval(connected: true, playing: true, visible: false, sleeping: false) == nil)
-        precondition(PowerSnapshot.musicPollInterval(connected: true, playing: false, visible: true, sleeping: false) == 6.0)
-        precondition(PowerSnapshot.musicPollInterval(connected: true, playing: true, visible: true, sleeping: false) == 2.0)
+        var env = EnvironmentSnapshot()
+        for flag in [\EnvironmentSnapshot.isSystemSleeping, \.isScreenSleeping, \.isSessionInactive,
+                     \.isSystemLowPower, \.isDockHidden, \.isFullscreen] {
+            env[keyPath: flag] = true
+            precondition(env.desktopSuspended)
+            env[keyPath: flag] = false
+            precondition(!env.desktopSuspended)
+        }
+        env.isScreenSleeping = true
+        env.isSystemSleeping = true
+        env.isSystemSleeping = false
+        precondition(env.desktopSuspended)
+        let normal = PowerSnapshot()
+        let battery = PowerSnapshot(isOnBattery: true)
+        precondition(normal.wallpaperFPS(economy: false, pixels: 6e6) == 30)
+        precondition(normal.wallpaperFPS(economy: true, pixels: 6e6) == 24)
+        precondition(normal.wallpaperFPS(economy: true, pixels: 14e6) == 20)
+        precondition(battery.wallpaperFPS(economy: true, pixels: 6e6) == 15)
+        precondition(battery.dockCap == 30 && normal.dockCap == 60)
+        for heat in [ProcessInfo.ThermalState.serious, .critical] {
+            let hot = PowerSnapshot(thermalState: heat)
+            precondition(hot.wallpaperFPS(economy: false, pixels: 6e6) == 0 && hot.dockCap <= 15)
+        }
+        precondition(PowerSnapshot.musicPollInterval(connected: true, playing: true, visible: true, sleeping: false, running: false, denied: false) == nil)
+        precondition(PowerSnapshot.musicPollInterval(connected: true, playing: true, visible: true, sleeping: false, running: true, denied: true) == nil)
+        precondition(PowerSnapshot.musicPollInterval(connected: false, playing: true, visible: true, sleeping: false, running: true, denied: false) == nil)
+        precondition(PowerSnapshot.musicPollInterval(connected: true, playing: true, visible: true, sleeping: true, running: true, denied: false) == nil)
+        precondition(PowerSnapshot.musicPollInterval(connected: true, playing: true, visible: false, sleeping: false, running: true, denied: false) == nil)
+        precondition(PowerSnapshot.musicPollInterval(connected: true, playing: false, visible: true, sleeping: false, running: true, denied: false) == 6.0)
+        precondition(PowerSnapshot.musicPollInterval(connected: true, playing: true, visible: true, sleeping: false, running: true, denied: false) == 2.0)
     }
 
     private static func checkStudioWindowClampingAndSingleton() {

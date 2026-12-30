@@ -14,12 +14,28 @@ struct PowerSnapshot: Equatable, Sendable {
         isSystemLowPower || shouldThrottleForHeat
     }
 
+    // Use actual rendering load rather than guessing cooling capacity from a model number.
+    func wallpaperFPS(economy: Bool, pixels: CGFloat) -> Int {
+        if shouldThrottleWallpaper { return 0 }
+        if isOnBattery { return economy || thermalState == .fair ? 15 : 20 }
+        if thermalState == .fair || (economy && pixels > 8_000_000) { return 20 }
+        return economy ? 24 : 30
+    }
+
+    var dockCap: Int {
+        switch thermalState {
+        case .critical: return 10
+        case .serious: return 15
+        default: return isOnBattery || thermalState == .fair ? 30 : 60
+        }
+    }
+
     var thermalTitle: String {
         switch thermalState {
         case .nominal: return "正常"
         case .fair: return "微温"
-        case .serious: return "偏热（自动降帧）"
-        case .critical: return "过热（暂停动效）"
+        case .serious: return "偏热（壁纸静止，程序坞降帧）"
+        case .critical: return "过热（壁纸静止，程序坞最高 10 帧）"
         @unknown default: return "未知"
         }
     }
@@ -28,8 +44,9 @@ struct PowerSnapshot: Equatable, Sendable {
         isOnBattery ? "电池供电" : "外接电源"
     }
 
-    static func musicPollInterval(connected: Bool, playing: Bool, visible: Bool, sleeping: Bool) -> TimeInterval? {
-        guard connected, !sleeping, visible else { return nil }
+    static func musicPollInterval(connected: Bool, playing: Bool, visible: Bool, sleeping: Bool,
+                                  running: Bool, denied: Bool) -> TimeInterval? {
+        guard connected, running, !denied, !sleeping, visible else { return nil }
         return playing ? 2.0 : 6.0
     }
 }
