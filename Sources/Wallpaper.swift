@@ -10,6 +10,13 @@ struct PaperTrack: Codable, Sendable, Equatable {
   var duration = 0.0
   var playing = false
   var art: String?
+
+  func payload(previousArt: String?) -> Any? {
+    var value = self
+    if art == previousArt { value.art = nil }
+    guard let data = try? JSONEncoder().encode(value) else { return nil }
+    return try? JSONSerialization.jsonObject(with: data)
+  }
 }
 
 enum MusicAction: Sendable {
@@ -100,6 +107,11 @@ struct PaperLayout {
       * max(0, w * (compact ? 0.58 : 0.72) - 525 * z)
     y = h * 0.46 - 55 * z
   }
+  init(rect: CGRect, screen: CGRect) {
+    z = rect.width / PlayerGeometry.art.width
+    x = rect.minX - screen.minX + PlayerGeometry.anchor.x * z
+    y = screen.maxY - rect.maxY + PlayerGeometry.anchor.y * z
+  }
   func controls(_ frame: CGRect) -> CGRect {
     CGRect(x: frame.minX + x + 15 * z, y: frame.maxY - y - 293 * z, width: 264 * z, height: 88 * z)
   }
@@ -127,6 +139,38 @@ private class TransportView: NSView {
 @MainActor
 final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
   static let shared = PaperModel()
+  @Published var playerEnabled = PlayerPlacement.migrateVisibility(.standard) {
+    didSet {
+      save("playerEnabled", playerEnabled)
+      surfaceFailed = false
+      if !playerEnabled { editor?.end(save: false) }
+      AppConfig.shared.onIntentOrStateChange?()
+      layout()
+    }
+  }
+  @Published private(set) var placement = PlayerPlacement.saved(.standard)
+  @Published private(set) var surfaceFailed = false
+  @Published private(set) var editing = false
+  @Published var playerMotion = PlayerPlacement.migrateMotion(.standard) {
+    didSet { save("playerMotion", playerMotion); sync() }
+  }
+  var standaloneSupported: Bool {
+    if #available(macOS 26.0, *) { return true }
+    return false
+  }
+  var hasDesktop: Bool { enabled || (playerEnabled && standaloneSupported && !surfaceFailed) }
+  var canEdit: Bool { playerEnabled && standaloneSupported && !editing && !suspended && !surfaceFailed }
+  var playerStatus: String {
+    if !playerEnabled { return "未开启" }
+    if !standaloneSupported && !enabled { return "独立显示需要 macOS 26" }
+    if surfaceFailed { return "加载失败，请重新开启播放器" }
+    if editing { return "正在调整位置" }
+    if suspended { return "动态效果已暂停" }
+    return enabled ? "随动态壁纸显示" : "独立显示"
+  }
+  private var editor: PlayerEditor?
+  private var surface: PlayerSurface?
+  var dismissQuickPanel: (() -> Void)?
   @Published var enabled = UserDefaults.standard.bool(forKey: "paper.enabled") {
     didSet {
       save("enabled", enabled)
@@ -145,28 +189,13 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
       sync()
     }
   }
-  @Published var compact = UserDefaults.standard.bool(forKey: "paper.compact") {
-    didSet {
-      save("compact", compact)
-      layout()
-    }
-  }
-  @Published var position = UserDefaults.standard.double(forKey: "paper.position") {
-    didSet {
-      save("position", position)
-      layout()
-    }
-  }
+  private let hasLegacyLayout = PlayerPlacement.usesLegacyLayout(.standard)
+  private let compact = UserDefaults.standard.bool(forKey: "paper.compact")
+  private let position = UserDefaults.standard.double(forKey: "paper.position")
   @Published var still = UserDefaults.standard.bool(forKey: "paper.still") {
     didSet {
       save("still", still)
       sync()
-    }
-  }
-  @Published var hidden = UserDefaults.standard.bool(forKey: "paper.hidden") {
-    didSet {
-      save("hidden", hidden)
-      layout()
     }
   }
   @Published var connected = UserDefaults.standard.bool(forKey: "paper.music") {
@@ -200,11 +229,14 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
   private var desktopVisible: Bool {
     ready && desktop?.occlusionState.contains(.visible) == true
   }
+  private var playerVisible: Bool {
+    playerEnabled && !editing && (enabled ? desktopVisible : surface?.visible == true)
+  }
   private var pollInterval: TimeInterval? {
     let studio = musicPageVisible && StudioWindowController.shared.window?.occlusionState.contains(.visible) == true
     let quick = quickMusicVisible && quickPanel?.occlusionState.contains(.visible) == true
     return PowerSnapshot.musicPollInterval(
-      connected: connected, playing: track.playing, visible: (desktopVisible && !hidden) || studio || quick,
+      connected: connected, playing: track.playing, visible: playerVisible || studio || quick,
       sleeping: suspended, running: connected && musicRunning, denied: denied)
   }
   func setMusicPageVisible(_ visible: Bool, quick: Bool = false) {
@@ -293,12 +325,13 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
   func start() {
     let nc = NotificationCenter.default
     nc.addObserver(
-      self, selector: #selector(layout), name: NSApplication.didChangeScreenParametersNotification,
+      self, selector: #selector(displayChanged), name: NSApplication.didChangeScreenParametersNotification,
       object: nil)
     AppConfig.shared.onEnergyChange = { [weak self] in self?.energyChanged() }
     nc.addObserver(self, selector: #selector(visibility(_:)), name: NSWindow.didChangeOcclusionStateNotification, object: nil)
     let ws = NSWorkspace.shared.notificationCenter
     ws.addObserver(self, selector: #selector(energyChanged), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+    ws.addObserver(self, selector: #selector(cancelEditing), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
     for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
       ws.addObserver(self, selector: #selector(musicChanged(_:)), name: name, object: nil)
     }
@@ -337,7 +370,7 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
 
   @objc private func energyChanged() {
     let snapshot = AppConfig.shared.env.power
-    if power != snapshot { power = snapshot }
+    power = snapshot
     layout()
   }
 
@@ -354,26 +387,82 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
     p.hidesOnDeactivate = false
     return p
   }
-  @objc func layout() {
+  @objc private func displayChanged() {
+    cancelEditing()
+    layout()
+  }
+
+  @objc private func cancelEditing() { editor?.end(save: false) }
+
+  private func geometry(_ screen: NSScreen) -> PlayerGeometry {
+    PlayerGeometry(screen: screen.frame, visible: screen.visibleFrame)
+  }
+
+  private func playerRect(_ geometry: PlayerGeometry) -> CGRect {
+    if let placement { return geometry.rect(placement) }
+    if hasLegacyLayout { return geometry.legacy(compact: compact, position: position) }
+    return geometry.rect(.standard)
+  }
+
+  func editPlayer() {
+    guard canEdit, let screen = NSScreen.screens.first else { return }
+    let g = geometry(screen)
+    let initial = g.rect(g.placement(playerRect(g)))
+    let session = PlayerEditor(geometry: g, frame: initial, preview: { [weak self] rect in
+      self?.surface?.move(to: rect)
+    }, finish: { [weak self] value in
+      guard let self else { return }
+      if let value, let data = try? JSONEncoder().encode(value) {
+        save("placement", data)
+        placement = value
+      }
+      editor = nil
+      editing = false
+      layout()
+    })
+    dismissQuickPanel?()
+    editor = session
+    editing = true
+    layout()
+    if editing { session.present() }
+  }
+
+  private func closeDesktop() {
+    guard let closing = desktop else { return }
+    sentArt = nil
+    web?.navigationDelegate = nil
+    web?.stopLoading()
+    desktop = nil
+    web = nil
+    ready = false
+    closing.contentView = nil
+    closing.close()
+  }
+
+  private func closeSurface() {
+    let closing = surface
+    surface = nil
+    closing?.close()
+  }
+
+  func layout() {
     defer { rescheduleMusicTimer() }
-    guard enabled, !AppConfig.shared.allEffectsPaused, let frame = NSScreen.screens.first?.frame else {
-      sentArt = nil
-      web?.navigationDelegate = nil
-      web?.stopLoading()
-      let closing = desktop
-      desktop = nil
-      closing?.contentView = nil
-      closing?.close()
+    if editing && (suspended || NSScreen.screens.isEmpty) { cancelEditing(); return }
+    guard hasDesktop, !AppConfig.shared.allEffectsPaused, let screen = NSScreen.screens.first,
+          let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "Wallpaper")
+    else {
+      closeDesktop()
+      closeSurface()
       transport?.close()
-      web = nil
       transport = nil
-      ready = false
       return
     }
-    if desktop == nil,
-      let url = Bundle.main.url(
-        forResource: "index", withExtension: "html", subdirectory: "Wallpaper")
-    {
+    let frame = screen.frame
+    let rect = playerRect(geometry(screen))
+    let info = PaperLayout(rect: rect, screen: frame)
+    layoutInfo = info
+    if !enabled { closeDesktop() }
+    if enabled && desktop == nil {
       let p = panel(level: Int(CGWindowLevelForKey(.desktopWindow)) + 1)
       p.ignoresMouseEvents = true
       p.setFrame(frame, display: false)
@@ -382,16 +471,31 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
       p.contentView = w
       desktop = p
       web = w
-      let t = panel(level: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
-      t.contentView = TransportView()
-      t.backgroundColor = NSColor.black.withAlphaComponent(0.002)
-      transport = t
       w.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
     }
     if desktop?.frame != frame { desktop?.setFrame(frame, display: true) }
-    let info = PaperLayout(size: frame.size, compact: compact, position: position)
-    layoutInfo = info
-    if connected && !hidden && !track.title.isEmpty && desktopVisible && !suspended {
+    if #available(macOS 26.0, *), playerEnabled, (!enabled || editing), !surfaceFailed {
+      if surface?.editing != editing || surface?.referenceWidth != rect.width {
+        closeSurface()
+        surface = PlayerSurface(file: url, frame: rect, editing: editing) { [weak self] success in
+          guard let self else { return }
+          if !success {
+            surfaceFailed = true
+            cancelEditing()
+            AppConfig.shared.onIntentOrStateChange?()
+          }
+          layout()
+        }
+      }
+      surface?.move(to: editor?.draft ?? rect)
+    } else { closeSurface() }
+    if connected && !track.title.isEmpty && playerVisible && !suspended {
+      if transport == nil {
+        let t = panel(level: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+        t.contentView = TransportView()
+        t.backgroundColor = NSColor.black.withAlphaComponent(0.002)
+        transport = t
+      }
       transport?.setFrame(info.controls(frame), display: true)
       if transport?.isVisible == false { transport?.orderFrontRegardless() }
     } else {
@@ -401,7 +505,7 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
   }
   @objc private func visibility(_ note: Notification) {
     guard let window = note.object as? NSWindow else { return }
-    if window === desktop {
+    if window === desktop || window === surface?.panel {
       layout()
     } else if (musicPageVisible && window === StudioWindowController.shared.window)
                 || (quickMusicVisible && window === quickPanel) {
@@ -424,18 +528,21 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
     }
   }
   private func sync() {
-    guard ready, let l = layoutInfo, let p = desktop else { return }
-    var payload = track
-    if payload.art == sentArt { payload.art = nil }
-    guard let data = try? JSONEncoder().encode(payload),
-          let object = try? JSONSerialization.jsonObject(with: data) else { return }
-    sentArt = track.art
-    let pixels = p.frame.width * p.frame.height * p.backingScaleFactor * p.backingScaleFactor
+    guard let l = layoutInfo, let screen = NSScreen.screens.first else { return }
+    let pixels = screen.frame.width * screen.frame.height * screen.backingScaleFactor * screen.backingScaleFactor
     let fps = power.wallpaperFPS(economy: AppConfig.shared.lowPowerMode, pixels: pixels)
+    let motion = fps > 0 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    if let surface {
+      surface.update(track: track, active: surface.visible && !suspended, motion: motion && playerMotion, fps: fps)
+    }
+    let show = playerEnabled && !editing
+    let desktopTrack = show ? track : PaperTrack(art: "")
+    guard ready, let object = desktopTrack.payload(previousArt: sentArt) else { return }
+    sentArt = desktopTrack.art
     let active = desktopVisible && !suspended
-    let motion = !still && fps > 0 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     let args: [String: Any] = [
-      "active": active, "motion": motion, "fps": fps, "show": !hidden, "purple": purple, "lock": false,
+      "active": active, "motion": motion && playerMotion, "backgroundMotion": motion && !still,
+      "fps": fps, "show": show, "purple": purple, "lock": false,
       "visible": desktopVisible,
       "x": l.x, "y": l.y, "z": l.z, "track": object,
     ]
@@ -446,88 +553,86 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
 
 struct PaperSettings: View {
   @ObservedObject private var paper = PaperModel.shared
-  @ObservedObject private var themeStore = ThemeStore.shared
   @ObservedObject private var saver = ScreenSaverManager.shared
-  @State private var showLockHint = false
+  @Environment(\.accessibilityReduceMotion) private var quiet
+  @Environment(\.accessibilityReduceTransparency) private var opaque
+
+  private func toggle(_ label: String, _ value: Binding<Bool>, icon: String? = nil) -> some View {
+    HStack(spacing: 8) {
+      if let icon {
+        Image(systemName: icon).foregroundStyle(CardPalette.switchBlueBottom).frame(width: 18)
+      }
+      Text(label).font(.system(size: 13, weight: icon == nil ? .regular : .semibold))
+      Spacer()
+      GlassCapsuleSwitch(isOn: value, reduceMotion: quiet, reduceTransparency: opaque)
+        .accessibilityLabel(label)
+    }.frame(minHeight: 26)
+  }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 9) {
-      HStack(spacing: 8) {
-        Toggle("动态壁纸 · 主显示器", isOn: $paper.enabled)
+    VStack(alignment: .leading, spacing: 10) {
+      toggle("动态壁纸", $paper.enabled, icon: "photo")
+      if paper.enabled {
+        Picker("壁纸主题", selection: Binding(
+          get: { paper.purple },
+          set: { paper.applyDesktopTheme($0 ? .violetMist : .firstSnow) }
+        )) {
+          Text("初雪 · 雾蓝").tag(false)
+          Text("蓝紫").tag(true)
+        }.pickerStyle(.segmented).controlSize(.small)
+        toggle("壁纸动画", Binding(get: { !paper.still }, set: { paper.still = !$0 }))
+      } else {
+        Text("保留当前系统墙纸").panelNote()
       }
-      Picker("桌面主题", selection: Binding(
-        get: { paper.purple },
-        set: { paper.applyDesktopTheme($0 ? .violetMist : .firstSnow) }
-      )) {
-        Text("初雪 · 雾蓝").tag(false)
-        Text("蓝紫").tag(true)
-      }.pickerStyle(.segmented)
-      Toggle("配对桌面与屏保（应用内）", isOn: Binding(
-        get: { themeStore.preferences.pairingMode == .synced },
-        set: { themeStore.setPairingMode($0 ? .synced : .independent) }
-      ))
-      HStack(spacing: 8) {
-        PanelAction(title: "配对初雪主题", symbol: "sparkles", tint: .blue) {
-          _ = paper.applyFullTheme(.firstSnow)
-        }
-        if themeStore.lastRollbackSnapshot != nil {
-          Button("撤回") { paper.rollbackTheme() }
-            .buttonStyle(.link).font(.system(size: 11.5))
-        }
-      }
-      HStack(spacing: 10) {
-        Toggle("静止画面", isOn: $paper.still)
-        Toggle("收起装饰", isOn: $paper.hidden)
-      }
-      Toggle("紧凑布局 · 为台前调度留空", isOn: $paper.compact)
-      Slider(value: $paper.position, in: 0...1) { Text("水平位置") }
       PanelDivider()
-      PanelAction(title: "系统墙纸与锁屏预览", symbol: "lock.display", tint: .blue) {
-        StudioWindowController.shared.show(section: .saver)
+      toggle("桌面播放器", $paper.playerEnabled, icon: "record.circle")
+      if paper.playerEnabled {
+        HStack {
+          Text("初雪橘猫")
+          Spacer()
+          Text(paper.playerStatus).foregroundStyle(.secondary)
+        }.font(.system(size: 12))
+        toggle("播放器动画", $paper.playerMotion)
       }
-      Toggle("连接 Apple 音乐", isOn: $paper.connected)
-      HStack {
-        Text(
-          paper.track.title.isEmpty
-            ? paper.track.status : paper.track.title + " · " + paper.track.artist
-        ).lineLimit(1).font(.caption).foregroundStyle(.secondary)
-        Spacer(minLength: 4)
+      PanelAction(title: "调整位置与大小", symbol: "arrow.up.left.and.down.right.and.arrow.up.right.and.down.left",
+                  tint: .blue, active: paper.canEdit,
+                  hint: paper.playerEnabled ? "拖动或缩放，完成后自动锁定" : "请先开启桌面播放器") {
+        paper.editPlayer()
+      }
+      PanelDivider()
+      toggle("连接 Apple 音乐", $paper.connected, icon: "music.note")
+      HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(paper.track.title.isEmpty ? paper.track.status : paper.track.title)
+            .font(.system(size: 12, weight: .medium))
+          if !paper.track.artist.isEmpty {
+            Text(paper.track.artist).font(.caption).foregroundStyle(.secondary)
+          }
+        }.lineLimit(1)
+        Spacer(minLength: 0)
         Group {
           Button("上一首", systemImage: "backward.fill") { paper.request(.previous) }
-          Button(
-            paper.track.playing ? "暂停" : "播放",
-            systemImage: paper.track.playing ? "pause.fill" : "play.fill"
-          ) { paper.request(.toggle) }
-          Button("下一首", systemImage: "forward.fill") { paper.request(.next) }
-        }.labelStyle(.iconOnly).disabled(!paper.connected)
-      }
-      PanelDivider()
-      HStack {
-        Text("屏保：\(saver.status.badgeText)").font(.system(size: 11.5, weight: .semibold))
-        Spacer()
-        Button(saver.status.installTitle ?? "设置屏保") {
-          if saver.status.installTitle != nil {
-            _ = saver.installOrUpdate()
-          } else {
-            saver.openSystemScreenSaverSettings()
+          Button(paper.track.playing ? "暂停" : "播放", systemImage: paper.track.playing ? "pause.fill" : "play.fill") {
+            paper.request(.toggle)
           }
-        }.buttonStyle(.link).font(.system(size: 11.5))
-        Button("刷新") { saver.refreshStatus() }
-          .buttonStyle(.link).font(.system(size: 11.5))
-      }
-      HStack(spacing: 6) {
-        Button("预览屏保") { _ = saver.playPreview() }
-        Button("启动屏保") { _ = saver.startScreenSaver() }
-        Button("锁屏指引") { showLockHint.toggle() }
-      }.font(.system(size: 11.5))
-      if showLockHint {
-        Text("按 ⌃⌘Q 锁定屏幕。预览屏保不会锁屏。").panelNote()
-      }
+          Button("下一首", systemImage: "forward.fill") { paper.request(.next) }
+        }.labelStyle(.iconOnly).controlSize(.small).disabled(!paper.connected)
+      }.frame(minHeight: 30)
+      PanelDivider()
+      Button {
+        paper.dismissQuickPanel?()
+        StudioWindowController.shared.show(section: .saver)
+      } label: {
+        HStack {
+          Label("锁屏与屏保", systemImage: "lock.display")
+          Spacer()
+          Text(saver.status.badgeText).foregroundStyle(.secondary)
+          Image(systemName: "chevron.right").foregroundStyle(.secondary)
+        }.font(.system(size: 13)).frame(height: 26).contentShape(Rectangle())
+      }.buttonStyle(TactilePressButtonStyle(reduceMotion: quiet))
     }
+    .padding(4)
     .onAppear { paper.setMusicPageVisible(true, quick: true) }
     .onDisappear { paper.setMusicPageVisible(false, quick: true) }
-    .toggleStyle(.switch)
-    .controlSize(.small)
-    .padding(4)
   }
 }

@@ -37,8 +37,6 @@ final class PanelLayoutState: ObservableObject {
 struct ControlPanelView: View {
     @ObservedObject var config = AppConfig.shared
     @ObservedObject var layoutState: PanelLayoutState
-    @ObservedObject private var themeStore = ThemeStore.shared
-    @ObservedObject private var saver = ScreenSaverManager.shared
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.accessibilityReduceTransparency) var reduceTransparency
     @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -177,7 +175,7 @@ struct ControlPanelView: View {
                 HStack(spacing: 7) {
                     Label("壁纸与音乐", systemImage: "music.note.house")
                     Spacer()
-                    Text("\(themeStore.desktopEntry.displayName) · 屏保\(saver.status.badgeText)")
+                    DesktopSummary()
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -283,5 +281,16 @@ struct ControlPanelView: View {
     private var windLabel: String {
         let wind = Int(config.windLevel.rounded())
         return wind == 0 ? "无风" : "\(wind < 0 ? "左" : "右") \(abs(wind))%"
+    }
+}
+
+/// Keep track progress notifications local to the summary instead of redrawing the whole card.
+private struct DesktopSummary: View {
+    @ObservedObject private var paper = PaperModel.shared
+    @ObservedObject private var themeStore = ThemeStore.shared
+
+    var body: some View {
+        let background = paper.enabled ? themeStore.desktopEntry.displayName : "系统墙纸"
+        Text(paper.playerEnabled ? background + " · " + paper.playerStatus : background)
     }
 }

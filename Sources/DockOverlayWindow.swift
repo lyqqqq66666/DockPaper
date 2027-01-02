@@ -72,7 +72,7 @@ final class DockOverlayController {
         if config.allEffectsPaused || !config.enabled || (config.pausedUntil ?? .distantPast) > Date() {
             destroyWindow()
             // The wallpaper is independent of the Dock decoration switch.
-            if !config.allEffectsPaused && PaperModel.shared.enabled && !config.env.systemSuspended {
+            if !config.allEffectsPaused && PaperModel.shared.hasDesktop && !config.env.systemSuspended {
                 refreshDesktopVisibility()
                 ensureEnvTimer()
             } else {

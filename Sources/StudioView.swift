@@ -4,7 +4,7 @@ import SwiftUI
 
 enum StudioSection: String, CaseIterable, Identifiable, Sendable {
     case overview = "总览"
-    case wallpaper = "壁纸与主题"
+    case wallpaper = "壁纸与播放器"
     case saver = "锁屏与屏保"
     case dock = "程序坞装饰"
     case companions = "桌面伙伴"
@@ -183,7 +183,7 @@ struct StudioView: View {
     private var headerSubtitle: String {
         switch selection {
         case .overview: return "屏保与桌面预览、主题状态与常用操作"
-        case .wallpaper: return "调整桌面配色和布局，系统墙纸可单独设置"
+        case .wallpaper: return "使用系统墙纸时，也可以单独显示桌面播放器"
         case .saver: return "锁屏背景由 macOS 决定，屏保在闲置时播放"
         case .dock: return "调整飘雪、灯光和装饰位置"
         case .companions: return "选择桌面伙伴，设置互动方式"
@@ -226,7 +226,7 @@ struct StudioView: View {
                     badgeTint: paper.enabled ? .blue : .secondary,
                     isPurple: paper.purple,
                     isSaverPreview: false,
-                    hint: paper.compact ? "手动紧凑布局" : "标准桌面布局",
+                    hint: "桌面播放器 · " + paper.playerStatus,
                     primaryActionTitle: paper.enabled ? "切换配色" : "开启动态壁纸",
                     primarySymbol: paper.enabled ? "paintpalette.fill" : "power"
                 ) {
@@ -276,7 +276,7 @@ struct StudioView: View {
         .onDisappear { playingSaverInline = false }
     }
 
-    // MARK: - 2. 壁纸与主题
+    // MARK: - 2. 壁纸与播放器
 
     private var wallpaperPage: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -318,21 +318,7 @@ struct StudioView: View {
                     Text(themeStore.lastNotice).font(.system(size: 11.5)).foregroundStyle(.blue)
                 }
                 PanelDivider()
-                studioSwitch("静止画面", $paper.still)
-                studioSwitch("收起猫咪和唱片机", $paper.hidden)
-                studioSwitch("手动紧凑布局（为台前调度留空）", $paper.compact)
-                GlassCapsuleSlider(
-                    label: "水平位置",
-                    labelWidth: 64,
-                    value: $paper.position,
-                    range: 0...1,
-                    startTint: CardPalette.iceBlueLight,
-                    endTint: CardPalette.iceBlue,
-                    readout: "\(Int((paper.position * 100).rounded()))%",
-                    centered: false,
-                    snapZeroRadius: 0,
-                    isDisabled: false
-                )
+                studioSwitch("壁纸动画", Binding(get: { !paper.still }, set: { paper.still = !$0 }))
             }
             .padding(18)
             .insetPanel()
@@ -350,6 +336,20 @@ struct StudioView: View {
                     }
                 }
             }
+
+            VStack(alignment: .leading, spacing: 12) {
+                studioSwitch("桌面播放器", $paper.playerEnabled)
+                statusRow("初雪橘猫", paper.playerStatus)
+                PanelDivider()
+                studioSwitch("播放器动画", $paper.playerMotion)
+                PanelAction(title: "调整位置与大小", symbol: "arrow.up.left.and.down.right.and.arrow.up.right.and.down.left",
+                            tint: .blue, active: paper.canEdit) { paper.editPlayer() }
+                Text("拖动播放器移动，拖动四角或用双指缩放。按住 Option 可暂时关闭吸附。点「完成」后锁定，按 Esc 取消。")
+                    .font(.system(size: 11.5)).foregroundStyle(.secondary)
+            }
+            .padding(18)
+            .insetPanel()
+
             WallpaperSyncView()
         }
     }

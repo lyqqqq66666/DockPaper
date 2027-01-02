@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.schedulePanelResize(animated: true)
         }
 
+        PaperModel.shared.dismissQuickPanel = { [weak self] in self?.hideControlPanel() }
         config.onEffectsPauseChange = { PaperModel.shared.effectsPauseChanged() }
         config.onIntentOrStateChange = { [weak self] in
             self?.overlayController.evaluateLifecycle(forceLayout: false)
