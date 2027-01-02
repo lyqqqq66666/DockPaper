@@ -28,5 +28,8 @@ done
 if grep -q 'func wallpaperFPS' "$src/Sources/PowerMonitor.swift"; then
   files+=("-DADAPTIVE_WALLPAPER")
 fi
+if [[ "${PLAYER_CASES:-0}" == 1 ]]; then
+  files+=("-DPLAYER_CASES")
+fi
 swiftc -swift-version 6 -O -whole-module-optimization -warnings-as-errors "${files[@]}" Tools/EnergyProbe.swift -o "$app/MacOS/$name"
 "$app/MacOS/$name"
