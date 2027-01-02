@@ -66,7 +66,53 @@ enum PanelChecks {
             settle(host)
             precondition(layout.middleContentHeight > 200 && host.frame.height == 280)
         }
-        print("Light, dark and constrained panel layout checks passed")
+        let paper = PaperModel.shared
+        layout.page = .wallpaper
+        layout.maxMiddleHeight = nil
+        for enabled in [false, true] {
+            for visible in [false, true] {
+                paper.enabled = enabled
+                paper.playerEnabled = visible
+                precondition(paper.hasDesktop == (enabled || (visible && paper.standaloneSupported)))
+                for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+                    window.appearance = NSAppearance(named: appearance)
+                    settle(host)
+                    precondition((300...640).contains(layout.naturalTotalHeight))
+                    precondition(host.frame.width == 324)
+                }
+            }
+        }
+        checkEditor()
+        print("Light, dark, player editing and constrained panel layout checks passed")
+    }
+
+    private static func checkEditor() {
+        let screen = CGRect(x: -1440, y: 32, width: 1440, height: 900)
+        let geometry = PlayerGeometry(screen: screen, visible: screen.insetBy(dx: 0, dy: 45))
+        let rect = geometry.rect(.standard)
+        var results: [PlayerPlacement?] = []
+        for save in [false, true] {
+            var preview = CGRect.zero
+            let editor = PlayerEditor(geometry: geometry, frame: rect, preview: { preview = $0 },
+                                      finish: { results.append($0) })
+            func mouse(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent {
+                NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
+                                   windowNumber: editor.windowNumber, context: nil, eventNumber: 1,
+                                   clickCount: 1, pressure: 0.5)!
+            }
+            editor.mouseDown(with: mouse(.leftMouseDown, CGPoint(x: 100, y: 100)))
+            editor.mouseDragged(with: mouse(.leftMouseDragged, CGPoint(x: 155, y: 123)))
+            precondition(abs(preview.minX - rect.minX - 55) < 0.01)
+            editor.reset()
+            precondition(preview == rect && results.count == (save ? 1 : 0))
+            editor.mouseDown(with: mouse(.leftMouseDown, CGPoint(x: 9, y: 9)))
+            editor.mouseDragged(with: mouse(.leftMouseDragged, CGPoint(x: 90, y: 80)))
+            precondition(preview.width < rect.width && abs(preview.maxX - rect.maxX) < 0.01)
+            editor.end(save: save)
+            editor.end(save: !save)
+            precondition(results.last! == (save ? geometry.placement(preview) : nil))
+        }
+        precondition(results.count == 2)
     }
 
     private static func settle(_ host: NSView) {

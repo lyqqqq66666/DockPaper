@@ -5,6 +5,29 @@ import WebKit
 struct WallpaperChecks {
   static func main() async throws {
     _ = NSApplication.shared
+    let suite = "PlayerLayoutTests." + UUID().uuidString
+    let prefs = UserDefaults(suiteName: suite)!
+    defer { prefs.removePersistentDomain(forName: suite) }
+    for wallpaper in [true, false] {
+      for hidden in [true, false] {
+        prefs.removeObject(forKey: "paper.playerEnabled")
+        prefs.set(wallpaper, forKey: "paper.enabled")
+        prefs.set(hidden, forKey: "paper.hidden")
+        let visible = PlayerPlacement.migrateVisibility(prefs)
+        precondition(visible == (wallpaper && !hidden))
+        prefs.set(!wallpaper, forKey: "paper.enabled")
+        precondition(PlayerPlacement.migrateVisibility(prefs) == visible)
+      }
+    }
+    prefs.set(false, forKey: "paper.enabled")
+    prefs.set(true, forKey: "paper.still")
+    precondition(!PlayerPlacement.migrateMotion(prefs))
+    precondition(!PlayerPlacement.usesLegacyLayout(prefs))
+    prefs.set(true, forKey: "paper.enabled")
+    prefs.set(false, forKey: "paper.still")
+    precondition(!PlayerPlacement.migrateMotion(prefs) && !PlayerPlacement.usesLegacyLayout(prefs))
+    prefs.set(Data([0]), forKey: "paper.placement")
+    precondition(PlayerPlacement.saved(prefs) == nil)
     for a in [MusicAction.read, .toggle, .previous, .next, .seek(0.55)] {
       var err: NSDictionary?
       let script = NSAppleScript(source: MusicBridge.script(a, lastID: "ABC123"))
@@ -14,10 +37,43 @@ struct WallpaperChecks {
     precondition(MusicAction.seek(2).command.hasSuffix(" 1.0"))
     for (w, h) in [(1024, 768), (1440, 900), (900, 1440), (3840, 2160), (3440, 1440)] {
       let frame = CGRect(x: -100, y: 200, width: w, height: h)
+      let geometry = PlayerGeometry(screen: frame, visible: frame.insetBy(dx: 0, dy: 52))
+      for h in [0.0, 0.5, 1.0] {
+        for v in [0.0, 0.5, 1.0] {
+          for scale in [0.01, 0.4, 0.87, 1.0, 1.6, 10] {
+            let r = geometry.rect(PlayerPlacement(horizontal: h, vertical: v, scale: scale))
+            let value = geometry.placement(r)
+            prefs.set(try JSONEncoder().encode(value), forKey: "paper.placement")
+            precondition(PlayerPlacement.saved(prefs) == value)
+            precondition(geometry.area.insetBy(dx: -0.01, dy: -0.01).contains(r))
+            precondition(frame.contains(geometry.toolbar(for: r)))
+            let controls = PaperLayout(rect: r, screen: frame).controls(frame)
+            precondition(r.contains(controls))
+            let z = r.width / PlayerGeometry.art.width
+            precondition(abs(controls.midX - r.minX - (205 + 147)*z) < 0.01)
+            precondition(abs(r.maxY - controls.maxY - (260 + 205)*z) < 0.01)
+            for f in [-100.0, 0.75, 3.0] {
+              let resized = geometry.scaled(r, by: f, anchor: CGPoint(x: h, y: v))
+              let moved = geometry.moved(resized, by: CGPoint(x: f*1000, y: -f*1000), snap: true)
+              precondition(frame.contains(moved) && frame.contains(resized))
+              precondition(abs(moved.width / moved.height - 720.0 / 570) < 0.001)
+            }
+          }
+        }
+      }
+      let center = geometry.rect(.standard)
+      let snapped = geometry.moved(center, by: CGPoint(x: 6, y: -4), snap: true)
+      precondition(abs(snapped.midX - center.midX) < 0.01 && abs(snapped.midY - center.midY) < 0.01)
       for compact in [false, true] {
         for pos in [-1.0, 0.5, 1.5] {
           let layout = PaperLayout(size: frame.size, compact: compact, position: pos)
           precondition(frame.contains(layout.controls(frame)))
+          if geometry.area.contains(layout.controls(frame)) {
+            let legacy = geometry.legacy(compact: compact, position: pos)
+            let restored = PaperLayout(rect: legacy, screen: frame)
+            precondition(abs(layout.x - restored.x) < 0.01 && abs(layout.y - restored.y) < 0.01)
+            precondition(abs(layout.z - restored.z) < 0.01)
+          }
           precondition(layout.x + 525 * layout.z <= frame.width * 0.87)
           precondition(layout.y + 302 * layout.z < frame.height * 0.85)
         }
@@ -100,6 +156,24 @@ struct WallpaperChecks {
         if(timer || layers.some(l=>!l.c.hidden))throw Error("hidden player");
         sync({...opts,motion:false});
         if(timer || layers.some(l=>l.c.hidden))throw Error("still player");
+
+        for (const background of [true, false]) {
+          for (const show of [true, false]) {
+            sync({...opts, background, show});
+            const bg = document.querySelector("#bg");
+            if (!!timer !== show || layers.some(l => l.c.hidden === show)) throw Error("player switch");
+            if ((getComputedStyle(bg).display !== "none") !== background) throw Error("background switch");
+            if (!background && (getComputedStyle(document.body).backgroundColor !== "rgba(0, 0, 0, 0)" ||
+                bg.style.animationPlayState !== "paused")) throw Error("opaque or moving background");
+          }
+        }
+        sync({...opts, motion:false, backgroundMotion:true});
+        if (timer || document.querySelector("#bg").style.animationPlayState !== "running") throw Error("independent motion");
+        sync({...opts, background:false, active:false});
+        if (timer) throw Error("hidden timer");
+        sync({...opts, background:false});
+        if (!timer) throw Error("resume");
+        sync({...opts, motion:false});
 
         // Sample the former grooming interval. Both paw layers stay anchored.
         const draw = g.drawImage;

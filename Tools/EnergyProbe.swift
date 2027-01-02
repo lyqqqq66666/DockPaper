@@ -53,7 +53,12 @@ struct EnergyProbe {
         app.setActivationPolicy(.accessory)
         Task { @MainActor in
             do {
+                #if PLAYER_CASES
+                if #available(macOS 26.0, *) { try await measurePlayer() }
+                else { throw ProbeError.notRendering }
+                #else
                 try await measure()
+                #endif
                 exit(0)
             } catch {
                 print("Invalid measurement:", error)
@@ -62,6 +67,73 @@ struct EnergyProbe {
         }
         app.run()
     }
+
+    #if PLAYER_CASES
+    /// Exercise the production transparent surface without media access, a key window or input monitors.
+    @available(macOS 26.0, *)
+    private static func measurePlayer() async throws {
+        guard let screen = NSScreen.screens.first, let domain = Bundle.main.bundleIdentifier,
+              domain.hasPrefix("dev.dockpaper.probe."),
+              let file = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "Wallpaper")
+        else { throw ProbeError.notRendering }
+        defer { UserDefaults.standard.removePersistentDomain(forName: domain) }
+        let geometry = PlayerGeometry(screen: screen.frame, visible: screen.visibleFrame)
+        let rect = geometry.rect(.standard)
+        let power = PowerMonitor.currentSnapshot()
+        let fps = power.wallpaperFPS(economy: true, pixels: screen.frame.width * screen.frame.height *
+                                    screen.backingScaleFactor * screen.backingScaleFactor)
+        guard fps > 0 else { throw ProbeError.suspended }
+        let seconds = max(3, Int(ProcessInfo.processInfo.environment["SECONDS_PER_CASE"] ?? "") ?? 8)
+        print("screen=\(screen.frame.size) @\(screen.backingScaleFactor)x \(power.powerSourceTitle) seconds=\(seconds)")
+        print("thermal=\(power.thermalState.rawValue) fps=\(fps) displays=\(NSScreen.screens.count)")
+        print("case cpu_percent interrupt_wakes_per_sec processes")
+        let surface = PlayerSurface(file: file, frame: rect, editing: false) { _ in }
+        defer { surface.close() }
+        surface.panel.level = .floating
+        surface.panel.alphaValue = 0.02
+        for _ in 0..<100 where !surface.visible { try await Task.sleep(for: .milliseconds(50)) }
+        guard surface.visible, surface.panel.ignoresMouseEvents else { throw ProbeError.notRendering }
+        for _ in 0..<3 {
+            for mode in ["still", "playing", "resize", "settled", "suspended"] {
+                let playing = mode == "playing"
+                var track = PaperTrack()
+                track.title = "Demo"
+                track.playing = playing
+                surface.move(to: rect)
+                surface.update(track: track, active: mode != "suspended", motion: playing, fps: fps)
+                try await Task.sleep(for: .seconds(2))
+                let ids = try processes()
+                let start = try Usage(ids), t = mach_absolute_time()
+                if mode == "resize" {
+                    let clock = ContinuousClock()
+                    let begin = clock.now
+                    // Synthetic 24 Hz input, confined to the probe and stopped at the end of this case.
+                    for i in 1...(24 * seconds) {
+                        let phase = Double(i) * .pi / 48
+                        let layout = PlayerPlacement(horizontal: 0.5 + 0.4 * sin(phase),
+                                                     vertical: 0.5, scale: 0.8 + 0.2 * cos(phase))
+                        surface.move(to: geometry.rect(layout))
+                        try await clock.sleep(until: begin + .seconds(Double(i) / 24))
+                    }
+                } else {
+                    try await Task.sleep(for: .seconds(seconds))
+                }
+                let elapsed = mach_absolute_time() - t, end = try Usage(ids)
+                guard CGDisplayIsAsleep(CGMainDisplayID()) == 0, surface.visible,
+                      PowerMonitor.currentSnapshot() == power, try ids == processes(),
+                      screen.visibleFrame.insetBy(dx: 14, dy: 14) == geometry.area
+                else { throw ProbeError.suspended }
+                var scale = mach_timebase_info_data_t()
+                mach_timebase_info(&scale)
+                let duration = Double(elapsed) * Double(scale.numer) / Double(scale.denom) / 1e9
+                let cpu = 100 * Double(end.cpu - start.cpu) / Double(elapsed)
+                let wakes = Double(end.wakes - start.wakes) / duration
+                print(mode, String(format: "%.2f %.2f", cpu, wakes), ids.count)
+                fflush(nil)
+            }
+        }
+    }
+    #endif
 
     static func measure() async throws {
         guard CGDisplayIsAsleep(CGMainDisplayID()) == 0 else { throw ProbeError.suspended }
@@ -116,7 +188,8 @@ struct EnergyProbe {
         print("screen=\(size) @\(screen.backingScaleFactor)x \(PowerMonitor.currentSnapshot().powerSourceTitle) seconds=\(seconds)")
         print("thermal=\(power.thermalState.rawValue) fps=\(fps) displays=\(NSScreen.screens.count)")
         print("case cpu_percent interrupt_wakes_per_sec canvas_fps processes")
-        let cases = ["paused", "dock", "wall", "both", "full"]
+        let cases = ProcessInfo.processInfo.environment["BACKGROUND_ONLY"] == "1"
+            ? ["background"] : ["paused", "dock", "wall", "both", "full"]
         var samples: [String: [(Double, Double)]] = [:]
         for round in 0..<3 {
             for mode in round == 1 ? Array(cases.reversed()) : cases {
@@ -138,7 +211,7 @@ struct EnergyProbe {
                 scene.isPaused = !dock
                 sk.preferredFramesPerSecond = scene.preferredFrameRate
                 _ = try await web.evaluateJavaScript("""
-                  sync({active:\(wall),motion:true,fps:\(fps),show:true,lock:false,purple:false,
+                  sync({active:\(wall || mode == "background"),motion:true,fps:\(fps),show:\(mode != "background"),lock:false,purple:false,
                         x:\(layout.x),y:\(layout.y),z:\(layout.z),track:{status:"音乐未连接",playing:\(full),title:\(full)?"Demo":""}})
                   """)
                 try await Task.sleep(for: .seconds(2))
