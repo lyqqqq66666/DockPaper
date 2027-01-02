@@ -68,10 +68,7 @@ final class WinterVillage {
     private var visible: [Item] = []
     private var smoke: [SKSpriteNode] = []
 
-    var animating: Bool {
-        left.settling || right.settling || opacity < 1 ||
-        visible.contains { $0 == .house || props[$0]?.light != nil }
-    }
+    private(set) var animating = false
     var birdPerch: CGPoint? { anchor(.pine, 0.29, 0.51) }
     var spritePerch: CGPoint? { anchor(.sled, -0.26, 0.65) ?? anchor(.gift, 0, 0.94) }
     var pineTip: CGPoint? { anchor(.pine, 0, 0.8) }
@@ -224,6 +221,7 @@ final class WinterVillage {
                 config: AppConfig, reduceMotion: Bool,
                 ledgeY: (CGFloat) -> CGFloat, visibility: (CGFloat, CGFloat) -> CGFloat) {
         let enabled = config.propsEnabled && rest.width > 40
+        animating = false
         root.isHidden = !enabled
         guard enabled else { return }
         let settings = config.winter
@@ -240,6 +238,7 @@ final class WinterVillage {
         }
         opacity = reduceMotion ? 1 : min(1, opacity + dt * 2.8)
         root.alpha = opacity
+        animating = left.settling || right.settling || opacity < 1
         if !reduceMotion {
             clock = (clock + dt).truncatingRemainder(dividingBy: 30)
             phase = (phase + dt * (0.38 + settings.lightRhythm * 0.023)).truncatingRemainder(dividingBy: 2 * .pi)
@@ -259,6 +258,9 @@ final class WinterVillage {
             if let light = prop.light {
                 let intensity = item == .pine && !settings.decorations.contains(.lights) ? 0 : brightness
                 light.alpha = intensity
+                if !reduceMotion && settings.lightRhythm > 0 && intensity > 0 && n.alpha > 0 {
+                    animating = true
+                }
                 if item == .lights { n.alpha *= intensity == 0 ? 0 : 0.52 + 0.48 * intensity }
                 if item == .house || item == .lamp {
                     n.colorBlendFactor = max(0, 0.55 - intensity)
@@ -269,6 +271,7 @@ final class WinterVillage {
         for (i, puff) in smoke.enumerated() {
             puff.isHidden = reduceMotion || chimney == nil || config.env.isActiveWindowNearDock
             guard let start = chimney, !puff.isHidden else { continue }
+            animating = true
             let t = (clock / 5 + CGFloat(i) / 4).truncatingRemainder(dividingBy: 1)
             let diameter = 6 + 14 * t
             puff.size = CGSize(width: diameter, height: diameter)

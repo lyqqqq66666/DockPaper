@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import WebKit
 
-struct PaperTrack: Codable, Sendable {
+struct PaperTrack: Codable, Sendable, Equatable {
   var status = "音乐未连接"
   var title = ""
   var artist = ""
@@ -130,6 +130,7 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
   @Published var enabled = UserDefaults.standard.bool(forKey: "paper.enabled") {
     didSet {
       save("enabled", enabled)
+      AppConfig.shared.onIntentOrStateChange?()
       layout()
     }
   }
@@ -174,9 +175,7 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
       generation += 1
       denied = false
       resetTrack()
-      request(.read)
       layout()
-      rescheduleMusicTimer()
     }
   }
   @Published private(set) var track = PaperTrack()
@@ -188,7 +187,30 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
   private var timer: Timer?
   private var currentPollInterval: TimeInterval?
   private var layoutInfo: PaperLayout?
-  private var sleeping = false
+  private var sentArt: String?
+  private var musicPageVisible = false
+  private var quickMusicVisible = false
+  weak var quickPanel: NSWindow?
+  private var musicRunning: Bool {
+    !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty
+  }
+  private var suspended: Bool {
+    AppConfig.shared.allEffectsPaused || AppConfig.shared.env.desktopSuspended
+  }
+  private var desktopVisible: Bool {
+    ready && desktop?.occlusionState.contains(.visible) == true
+  }
+  private var pollInterval: TimeInterval? {
+    let studio = musicPageVisible && StudioWindowController.shared.window?.occlusionState.contains(.visible) == true
+    let quick = quickMusicVisible && quickPanel?.occlusionState.contains(.visible) == true
+    return PowerSnapshot.musicPollInterval(
+      connected: connected, playing: track.playing, visible: (desktopVisible && !hidden) || studio || quick,
+      sleeping: suspended, running: connected && musicRunning, denied: denied)
+  }
+  func setMusicPageVisible(_ visible: Bool, quick: Bool = false) {
+    if quick { quickMusicVisible = visible } else { musicPageVisible = visible }
+    rescheduleMusicTimer()
+  }
   private func save(_ key: String, _ value: Any) {
     UserDefaults.standard.set(value, forKey: "paper." + key)
   }
@@ -200,16 +222,13 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
     generation += 1
     refresh = true
     layout()
-    rescheduleMusicTimer()
-    if !AppConfig.shared.allEffectsPaused { request(.read) }
   }
 
   func request(_ action: MusicAction) {
-    if case .read = action, sleeping || AppConfig.shared.allEffectsPaused { return }
+    if case .read = action, pollInterval == nil { rescheduleMusicTimer(); return }
     guard connected, !denied else { return }
     if case .read = action, pending > 0 { return }
-    guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty
-    else {
+    guard musicRunning else {
       if !refresh {
         generation += 1
         resetTrack()
@@ -224,15 +243,18 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
       var result = await bridge.read(action, refresh: force)
       pending -= 1
       guard generation == token else {
-        if pending == 0 && refresh && !sleeping { request(.read) }
+        if pending == 0 && refresh { request(.read) }
         return
       }
       denied = result.status.contains("授权")
       refresh = false
       if result.art == nil { result.art = track.art }
-      track = result
-      layout()
-      rescheduleMusicTimer()
+      if result != track {
+        track = result
+        layout()
+      } else {
+        rescheduleMusicTimer()
+      }
     }
   }
   func applyDesktopTheme(_ id: ThemeID) {
@@ -273,73 +295,52 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
     nc.addObserver(
       self, selector: #selector(layout), name: NSApplication.didChangeScreenParametersNotification,
       object: nil)
-    nc.addObserver(
-      self, selector: #selector(powerChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
-    nc.addObserver(
-      self, selector: #selector(powerChanged), name: ProcessInfo.thermalStateDidChangeNotification,
-      object: nil)
+    AppConfig.shared.onEnergyChange = { [weak self] in self?.energyChanged() }
+    nc.addObserver(self, selector: #selector(visibility(_:)), name: NSWindow.didChangeOcclusionStateNotification, object: nil)
     let ws = NSWorkspace.shared.notificationCenter
-    ws.addObserver(
-      self, selector: #selector(powerChanged), name: NSWorkspace.screensDidSleepNotification, object: nil)
-    ws.addObserver(
-      self, selector: #selector(powerChanged), name: NSWorkspace.screensDidWakeNotification, object: nil)
-    ws.addObserver(
-      self, selector: #selector(powerChanged), name: NSWorkspace.willSleepNotification, object: nil)
-    ws.addObserver(
-      self, selector: #selector(powerChanged), name: NSWorkspace.didWakeNotification, object: nil)
+    ws.addObserver(self, selector: #selector(energyChanged), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+    for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+      ws.addObserver(self, selector: #selector(musicChanged(_:)), name: name, object: nil)
+    }
     // Keep legacy purple key synchronized with migrated ThemePreferences.
     let migratedPurple = ThemeStore.shared.desktopEntry.isPurpleDesktop
     if purple != migratedPurple {
       purple = migratedPurple
     }
-    power = PowerMonitor.currentSnapshot()
+    power = AppConfig.shared.env.power
+    if connected { resetTrack() }
     layout()
-    if connected {
-      resetTrack()
-      request(.read)
-    }
-    rescheduleMusicTimer()
+  }
+
+  @objc private func musicChanged(_ note: Notification) {
+    guard connected, let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+          app.bundleIdentifier == "com.apple.Music" else { return }
+    generation += 1
+    resetTrack()
+    layout()
   }
 
   private func rescheduleMusicTimer() {
-    let visible = desktop?.occlusionState.contains(.visible) ?? false
-    let desired = PowerSnapshot.musicPollInterval(
-      connected: connected,
-      playing: track.playing,
-      visible: visible || NSApp.isActive,
-      sleeping: sleeping || AppConfig.shared.allEffectsPaused
-    )
+    let desired = pollInterval
     guard desired != currentPollInterval else { return }
+    let starting = currentPollInterval == nil
     timer?.invalidate()
     timer = nil
     currentPollInterval = desired
     guard let interval = desired else { return }
     timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-      Task { @MainActor in
-        guard let self, !self.sleeping else { return }
-        self.request(.read)
-      }
+      MainActor.assumeIsolated { self?.request(.read) }
     }
+    timer?.tolerance = interval * 0.1
+    if starting { request(.read) }
   }
 
-  @objc nonisolated private func powerChanged(_ note: Notification) {
-    let name = note.name
-    Task { @MainActor [weak self] in self?.updatePower(name) }
+  @objc private func energyChanged() {
+    let snapshot = AppConfig.shared.env.power
+    if power != snapshot { power = snapshot }
+    layout()
   }
 
-  private func updatePower(_ name: Notification.Name) {
-    if name == NSWorkspace.screensDidSleepNotification
-      || name == NSWorkspace.willSleepNotification {
-      sleeping = true
-    }
-    if name == NSWorkspace.screensDidWakeNotification
-      || name == NSWorkspace.didWakeNotification {
-      sleeping = false
-    }
-    power = PowerMonitor.currentSnapshot()
-    rescheduleMusicTimer()
-    sync()
-  }
   private func panel(level: Int) -> NSPanel {
     let p = NSPanel(
       contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
@@ -354,16 +355,16 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
     return p
   }
   @objc func layout() {
+    defer { rescheduleMusicTimer() }
     guard enabled, !AppConfig.shared.allEffectsPaused, let frame = NSScreen.screens.first?.frame else {
-      if let desktop {
-        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: desktop)
-      }
+      sentArt = nil
       web?.navigationDelegate = nil
       web?.stopLoading()
-      desktop?.contentView = nil
-      desktop?.close()
-      transport?.close()
+      let closing = desktop
       desktop = nil
+      closing?.contentView = nil
+      closing?.close()
+      transport?.close()
       web = nil
       transport = nil
       ready = false
@@ -385,15 +386,12 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
       t.contentView = TransportView()
       t.backgroundColor = NSColor.black.withAlphaComponent(0.002)
       transport = t
-      NotificationCenter.default.addObserver(
-        self, selector: #selector(visibility), name: NSWindow.didChangeOcclusionStateNotification,
-        object: p)
       w.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
     }
     if desktop?.frame != frame { desktop?.setFrame(frame, display: true) }
     let info = PaperLayout(size: frame.size, compact: compact, position: position)
     layoutInfo = info
-    if connected && !hidden && !track.title.isEmpty && ready {
+    if connected && !hidden && !track.title.isEmpty && desktopVisible && !suspended {
       transport?.setFrame(info.controls(frame), display: true)
       if transport?.isVisible == false { transport?.orderFrontRegardless() }
     } else {
@@ -401,33 +399,44 @@ final class PaperModel: NSObject, ObservableObject, WKNavigationDelegate {
     }
     sync()
   }
-  @objc private func visibility() {
-    rescheduleMusicTimer()
-    sync()
+  @objc private func visibility(_ note: Notification) {
+    guard let window = note.object as? NSWindow else { return }
+    if window === desktop {
+      layout()
+    } else if (musicPageVisible && window === StudioWindowController.shared.window)
+                || (quickMusicVisible && window === quickPanel) {
+      rescheduleMusicTimer()
+    }
   }
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     guard webView === web else { return }
     ready = true
+    sentArt = nil
     desktop?.orderFrontRegardless()
     layout()
   }
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     if webView === web {
       ready = false
+      rescheduleMusicTimer()
       transport?.orderOut(nil)
       webView.reload()
     }
   }
   private func sync() {
-    guard ready, let l = layoutInfo, let p = desktop, let data = try? JSONEncoder().encode(track),
-      let object = try? JSONSerialization.jsonObject(with: data)
-    else { return }
-    let active = !sleeping && p.occlusionState.contains(.visible)
-    let motion =
-      !still && !power.shouldThrottleWallpaper
-      && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    guard ready, let l = layoutInfo, let p = desktop else { return }
+    var payload = track
+    if payload.art == sentArt { payload.art = nil }
+    guard let data = try? JSONEncoder().encode(payload),
+          let object = try? JSONSerialization.jsonObject(with: data) else { return }
+    sentArt = track.art
+    let pixels = p.frame.width * p.frame.height * p.backingScaleFactor * p.backingScaleFactor
+    let fps = power.wallpaperFPS(economy: AppConfig.shared.lowPowerMode, pixels: pixels)
+    let active = desktopVisible && !suspended
+    let motion = !still && fps > 0 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     let args: [String: Any] = [
-      "active": active, "motion": motion, "show": !hidden, "purple": purple, "lock": false,
+      "active": active, "motion": motion, "fps": fps, "show": !hidden, "purple": purple, "lock": false,
+      "visible": desktopVisible,
       "x": l.x, "y": l.y, "z": l.z, "track": object,
     ]
     web?.callAsyncJavaScript(
@@ -515,6 +524,8 @@ struct PaperSettings: View {
         Text("按 ⌃⌘Q 锁定屏幕。预览屏保不会锁屏。").panelNote()
       }
     }
+    .onAppear { paper.setMusicPageVisible(true, quick: true) }
+    .onDisappear { paper.setMusicPageVisible(false, quick: true) }
     .toggleStyle(.switch)
     .controlSize(.small)
     .padding(4)

@@ -1,5 +1,6 @@
 import AppKit
 import SpriteKit
+import IOKit.ps
 
 /// Compare callbacks on existing environment probes. SpriteKit's time is not
 /// necessarily on the same clock as the environment timer.
@@ -34,6 +35,7 @@ final class DockOverlayController {
     private var scene: DockOverlayScene?
     private var progress = RenderProgress()
 
+    private var sourceObserver: CFRunLoopSource?
     private var envTimer: Timer?
     private var hoverBurstTimer: Timer?
     private var pauseExpiryTimer: Timer?
@@ -67,10 +69,15 @@ final class DockOverlayController {
         config.refreshRuntimeState()
         schedulePauseTimerIfNeeded()
 
-        // If disabled or explicitly paused, stop ALL periodic polling & tear down overlay immediately
         if config.allEffectsPaused || !config.enabled || (config.pausedUntil ?? .distantPast) > Date() {
-            stopEnvTimer()
             destroyWindow()
+            // The wallpaper is independent of the Dock decoration switch.
+            if !config.allEffectsPaused && PaperModel.shared.enabled && !config.env.systemSuspended {
+                refreshDesktopVisibility()
+                ensureEnvTimer()
+            } else {
+                stopEnvTimer()
+            }
             return
         }
         if config.pausedUntil != nil {
@@ -78,7 +85,7 @@ final class DockOverlayController {
         }
 
         // System suspension stops rendering & high-freq polling
-        if config.env.isSystemSleeping || config.env.isScreenSleeping || config.env.isSessionInactive || config.env.isSystemLowPower {
+        if config.env.systemSuspended {
             stopEnvTimer()
             suspendRendering()
             return
@@ -102,18 +109,12 @@ final class DockOverlayController {
 
     private func applyAdaptiveFrameRate() {
         guard let skView, let scene, config.isEffectivelyActive else { return }
-        if scene.canPauseCompletely {
+        if scene.canPauseCompletely || panel?.occlusionState.contains(.visible) != true {
             if !skView.isPaused { skView.isPaused = true }
             return
         }
         if skView.isPaused { skView.isPaused = false }
-        let thermalCap: Int
-        switch config.env.thermalState {
-        case .critical: thermalCap = 10
-        case .serious: thermalCap = 15
-        default: thermalCap = 60
-        }
-        let desiredFPS = min(scene.preferredFrameRate, thermalCap)
+        let desiredFPS = min(scene.preferredFrameRate, config.env.power.dockCap)
         if skView.preferredFramesPerSecond != desiredFPS {
             skView.preferredFramesPerSecond = desiredFPS
         }
@@ -238,10 +239,25 @@ final class DockOverlayController {
         stopEnvTimer()
         envTimer = Timer.scheduledTimer(withTimeInterval: desiredInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.refreshProbeAndRender(forceLayout: false)
-                self?.checkRenderProgress()
-                self?.ensureEnvTimer()
+                guard let self else { return }
+                if !self.config.enabled || self.config.pausedUntil != nil {
+                    self.refreshDesktopVisibility()
+                    return
+                }
+                self.refreshProbeAndRender(forceLayout: false)
+                self.checkRenderProgress()
+                self.ensureEnvTimer()
             }
+        }
+        envTimer?.tolerance = desiredInterval * 0.1
+    }
+
+    private func refreshDesktopVisibility() {
+        guard let snap = locator.currentSnapshot(manualWidthOffset: 0, manualYOffset: 0) else { return }
+        config.updateEnvironment {
+            $0.orientation = snap.orientation
+            $0.isDockHidden = snap.isHidden
+            $0.isFullscreen = snap.isFullscreen
         }
     }
 
@@ -391,7 +407,8 @@ final class DockOverlayController {
         let occludedSceneX = snap.occludedScreenX.map {
             ($0.lowerBound - currentFrame.minX) ... ($0.upperBound - currentFrame.minX)
         }
-        if occludedSceneX != config.env.occludedSceneX {
+        let obstructionChanged = occludedSceneX != config.env.occludedSceneX
+        if obstructionChanged {
             config.updateEnvironment { env in
                 env.occludedSceneX = occludedSceneX
                 env.isActiveWindowNearDock = snap.isActiveWindowNearDock
@@ -417,7 +434,11 @@ final class DockOverlayController {
             isPointerInDockBand: snap.isPointerInDockBand
         )
         updatePassivePointer(pointer, inDockBand: snap.isPointerInDockBand)
-        if justActivated || forceLayout { scene.syncConfig() }
+        // A hidden chimney may have been the last animation. Re-evaluate it
+        // when uncovered even if the paused scene isn't receiving update().
+        if justActivated || forceLayout || (obstructionChanged && skView?.isPaused == true) {
+            scene.syncConfig()
+        }
         applyAdaptiveFrameRate()
     }
 
@@ -528,6 +549,7 @@ final class DockOverlayController {
         }
 
         let wakeTriggers = [
+            NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
             NSWorkspace.activeSpaceDidChangeNotification,
             NSWorkspace.didActivateApplicationNotification,
             NSWorkspace.didLaunchApplicationNotification,
@@ -543,13 +565,29 @@ final class DockOverlayController {
                     } else {
                         self.resetGesture()
                     }
-                    self.evaluateLifecycle(forceLayout: false)
+                    self.evaluateLifecycle(forceLayout: name == NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
                 }
             }
             workspaceObservers.append(token)
         }
 
         let nc = NotificationCenter.default
+        notificationObservers.append(
+            nc.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] note in
+                guard let window = note.object as? NSWindow else { return }
+                MainActor.assumeIsolated {
+                    guard let self, window === self.panel else { return }
+                    self.applyAdaptiveFrameRate()
+                }
+            }
+        )
+        // AC changes can occur without a Low Power Mode transition.
+        sourceObserver = IOPSNotificationCreateRunLoopSource({ _ in
+            Task { @MainActor in
+                AppConfig.shared.updateEnvironment { $0.isOnBattery = PowerMonitor.readIsOnBattery() }
+            }
+        }, nil)?.takeRetainedValue()
+        if let sourceObserver { CFRunLoopAddSource(CFRunLoopGetMain(), sourceObserver, .commonModes) }
         notificationObservers.append(
             nc.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
@@ -583,6 +621,8 @@ final class DockOverlayController {
     }
 
     private func removeObservers() {
+        if let sourceObserver { CFRunLoopSourceInvalidate(sourceObserver) }
+        sourceObserver = nil
         let wsnc = NSWorkspace.shared.notificationCenter
         for token in workspaceObservers { wsnc.removeObserver(token) }
         workspaceObservers.removeAll()

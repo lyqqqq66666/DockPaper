@@ -549,6 +549,8 @@ struct StudioView: View {
             .padding(18)
             .insetPanel()
         }
+        .onAppear { paper.setMusicPageVisible(true) }
+        .onDisappear { paper.setMusicPageVisible(false) }
     }
 
     // MARK: - 7. 素材库
@@ -621,7 +623,7 @@ struct StudioView: View {
     private var performancePage: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                studioSwitch("应用内省电模式（普通 15 帧 / 互动 30 帧）", $config.lowPowerMode)
+                studioSwitch("应用内省电模式（程序坞最高 30 帧，壁纸最高 24 帧）", $config.lowPowerMode)
                 PanelDivider()
                 statusRow("供电方式", paper.power.powerSourceTitle)
                 statusRow("发热情况", paper.power.thermalTitle)

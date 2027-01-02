@@ -196,6 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         self.hostingView = hosting
         self.controlPanel = panel
+        PaperModel.shared.quickPanel = panel
         return panel
     }
 

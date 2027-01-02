@@ -94,6 +94,28 @@ enum WinterSettingsChecks {
         model.winter.decorations = [.pine]
         layout(340)
         precondition(!present("house") && !present("lights") && present("pine"))
+        // No other animation should be required for a settled, unlit village.
+        layout(340)
+        precondition(!village.animating)
+        model.winter.decorations = [.pine, .lights]
+        layout(340)
+        precondition(village.animating)
+        model.lightLevel = 0
+        layout(340)
+        precondition(!village.animating)
+        model.lightLevel = 60
+        model.winter.lightRhythm = 0
+        layout(340)
+        precondition(!village.animating)
+        model.winter.decorations = [.house]
+        layout(340)
+        precondition(village.animating) // smoke remains independent
+        model.updateEnvironment { $0.isActiveWindowNearDock = true }
+        layout(340)
+        precondition(!village.animating)
+        model.winter.decorations = [.gift, .sled, .fence]
+        layout(340)
+        precondition(!village.animating)
         model.propsEnabled = false
         layout(340)
         precondition(village.root.isHidden && village.birdPerch == nil)

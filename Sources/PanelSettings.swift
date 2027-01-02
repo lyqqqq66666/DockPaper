@@ -89,7 +89,7 @@ extension ControlPanelView {
                 if expanded == .power {
                     VStack(spacing: 8) {
                         labeledSwitch("省电", $config.lowPowerMode)
-                        Text("省电时最高 30 帧。程序坞隐藏或系统进入低电量模式时，装饰自动暂停。").panelNote()
+                        Text("省电时程序坞最高 30 帧，壁纸最高 24 帧。程序坞隐藏或系统低电量时自动暂停。").panelNote()
                     }.padding(.bottom, 12)
                 }
                 PanelDivider()
