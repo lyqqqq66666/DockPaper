@@ -26,11 +26,24 @@ struct RenderProgress {
     }
 }
 
+/// Occlusion only pauses the renderer. A suspended overlay leaves the window
+/// list entirely, retaining its view and scene for the next activation.
+final class DockOverlayPanel: NSPanel {
+    func suspendOverlay() {
+        if let view = contentView as? SKView, !view.isPaused { view.isPaused = true }
+        if isVisible { orderOut(nil) }
+    }
+
+    func revealOverlay() {
+        if !isVisible { orderFrontRegardless() }
+    }
+}
+
 @MainActor
 final class DockOverlayController {
     private let config = AppConfig.shared
     private let locator = DockLocator()
-    private var panel: NSPanel?
+    private var panel: DockOverlayPanel?
     private var skView: SKView?
     private var scene: DockOverlayScene?
     private var progress = RenderProgress()
@@ -152,7 +165,7 @@ final class DockOverlayController {
         if panel != nil { return }
 
         let initialRect = NSRect(x: 200, y: 0, width: 640, height: 220)
-        let panel = NSPanel(
+        let panel = DockOverlayPanel(
             contentRect: initialRect,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
@@ -171,7 +184,6 @@ final class DockOverlayController {
         let scene = DockOverlayScene(size: initialRect.size)
         self.scene = scene
         attachRenderer(to: panel, scene: scene)
-        panel.orderFrontRegardless()
     }
 
     private func attachRenderer(to panel: NSPanel, scene: DockOverlayScene) {
@@ -205,14 +217,12 @@ final class DockOverlayController {
         scene?.stopPreview()
         progress = RenderProgress()
         removeMouseMonitor()
-        if let skView, !skView.isPaused { skView.isPaused = true }
-        if let panel, panel.alphaValue != 0 { panel.alphaValue = 0 }
+        panel?.suspendOverlay()
     }
 
     private func destroyWindow() {
         suspendRendering()
         skView?.presentScene(nil)
-        panel?.orderOut(nil)
         panel?.close()
         panel = nil
         skView = nil
@@ -386,7 +396,6 @@ final class DockOverlayController {
         let justActivated = lastSnapshot == nil
         if justActivated {
             ensureWindow()
-            panel?.alphaValue = 1
             installMouseMonitorIfNeeded()
         }
         lastSnapshot = snap
@@ -439,6 +448,7 @@ final class DockOverlayController {
         if justActivated || forceLayout || (obstructionChanged && skView?.isPaused == true) {
             scene.syncConfig()
         }
+        if justActivated { panel.revealOverlay() }
         applyAdaptiveFrameRate()
     }
 

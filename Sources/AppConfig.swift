@@ -98,6 +98,8 @@ struct EnvironmentSnapshot: Equatable {
         systemSuspended || isFullscreen || (orientation == .bottom && isDockHidden)
     }
 
+    var updatesSuspended: Bool { systemSuspended || power.shouldThrottleForHeat }
+
     var power: PowerSnapshot {
         PowerSnapshot(thermalState: thermalState, isOnBattery: isOnBattery, isSystemLowPower: isSystemLowPower)
     }
@@ -178,6 +180,7 @@ final class AppConfig: ObservableObject {
     static let shared = AppConfig()
 
     private let defaults = UserDefaults.standard
+    private(set) lazy var updates = UpdateCoordinator()
     private var saveWorkItem: DispatchWorkItem?
     let activeTheme: DockThemeMetadata = WinterBerryCatTheme()
 
@@ -400,7 +403,9 @@ final class AppConfig: ObservableObject {
         next.hasPropSprites = SpriteManifest.hasPropSprites
         guard next != env else { return }
         let energyChanged = env.desktopSuspended != next.desktopSuspended || env.power != next.power
+        let updatePolicyChanged = env.updatesSuspended != next.updatesSuspended
         env = next
+        if updatePolicyChanged { updates.environmentChanged(next) }
         recomputeRuntimeState()
         if energyChanged { onEnergyChange?() }
     }

@@ -201,9 +201,14 @@ extension ControlPanelView {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         return VStack(spacing: 8) {
             Text(version.map { "DockPaper " + $0 } ?? "DockPaper").panelNote()
+            PanelAction(title: config.updates.configured ? "检查更新" : "此构建未配置更新服务",
+                        symbol: "arrow.triangle.2.circlepath", tint: .blue, active: config.updates.configured) {
+                config.updates.showDetails()
+                config.updates.check()
+            }
             HStack(spacing: 12) {
-                ForEach(["项目主页", "更新记录", "反馈问题"], id: \.self) { label in
-                    let path = label == "项目主页" ? "" : label == "更新记录" ? "/commits/main" : "/issues"
+                ForEach(["项目主页", "反馈问题"], id: \.self) { label in
+                    let path = label == "项目主页" ? "" : "/issues"
                     if let url = URL(string: "https://github.com/lyqqqq66666/DockPaper" + path) {
                         Link(label, destination: url)
                     }

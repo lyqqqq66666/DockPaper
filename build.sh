@@ -12,7 +12,25 @@ CONTENTS_DIR="${STAGE_BUNDLE}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 MIN_MACOS="${MIN_MACOS:-26.0}"
-APP_VERSION="0.6.0"
+APP_VERSION="${DOCKPAPER_VERSION:-0.6.0}"
+BUILD_NUMBER="${DOCKPAPER_BUILD:-16}"
+UPDATE_KEY="${DOCKPAPER_UPDATE_PUBLIC_KEY:-}"
+[[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]] || exit 1
+if [[ -n "$UPDATE_KEY" && ! "$UPDATE_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
+  echo "Invalid Ed25519 update public key" >&2; exit 1
+fi
+IDENTITY="${DOCKPAPER_SIGN_IDENTITY:-}"
+if [[ -n "$IDENTITY" && -z "$UPDATE_KEY" ]]; then
+    echo "Distribution builds require DOCKPAPER_UPDATE_PUBLIC_KEY" >&2
+    exit 1
+fi
+sign_component() {
+    if [[ -n "$IDENTITY" ]]; then
+        codesign --force --timestamp --options runtime --sign "$IDENTITY" "$@"
+    else
+        codesign --force --sign - "$@"
+    fi
+}
 UNIVERSAL=false
 MAKE_DMG=false
 for arg in "$@"; do
@@ -29,6 +47,12 @@ done
 # Stage outside iCloud Drive ~/Documents so FileProvider xattrs don't break strict codesign
 mkdir -p "${BUILD_DIR}" "${MACOS_DIR}" "${RESOURCES_DIR}"
 
+sdk="$STAGE_DIR/sdk"
+./Tools/sparkle.sh "$sdk"
+mkdir -p "$CONTENTS_DIR/Frameworks"
+ditto "$sdk/Sparkle.framework" "$CONTENTS_DIR/Frameworks/Sparkle.framework"
+cp "$sdk/LICENSE" "$RESOURCES_DIR/Sparkle-LICENSE"
+
 compile_app_slice() {
   local arch="$1"
   local out="$2"
@@ -37,6 +61,8 @@ compile_app_slice() {
     -swift-version 6 -O \
     -target "${arch}-apple-macosx${MIN_MACOS}" \
     -module-cache-path "${BUILD_DIR}/ModuleCache" \
+    -D DOCKPAPER_SPARKLE -F "$sdk" -framework Sparkle \
+    -Xlinker -rpath -Xlinker '@executable_path/../Frameworks' \
     -framework AppKit \
     -framework AVFoundation \
     -framework SwiftUI \
@@ -79,7 +105,15 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
   <key>CFBundleShortVersionString</key>
   <string>${APP_VERSION}</string>
   <key>CFBundleVersion</key>
-  <string>16</string>
+  <string>${BUILD_NUMBER}</string>
+  <key>SUPublicEDKey</key><string>${UPDATE_KEY}</string>
+  <key>SUEnableAutomaticChecks</key><false/>
+  <key>SUAllowsAutomaticUpdates</key><false/>
+  <key>SUAutomaticallyUpdate</key><false/>
+  <key>SUEnableSystemProfiling</key><false/>
+  <key>SURequireSignedFeed</key><true/>
+  <key>SURequireFeedBundleIdentifier</key><true/>
+  <key>SUVerifyUpdateBeforeExtraction</key><true/>
   <key>LSMinimumSystemVersion</key>
   <string>${MIN_MACOS}</string>
   <key>NSAppleEventsUsageDescription</key>
@@ -114,7 +148,7 @@ else
   swiftc -swift-version 6 -O -target "arm64-apple-macosx${MIN_MACOS}" -parse-as-library -Xlinker -bundle -framework ScreenSaver -framework AVFoundation Saver/Kitten.swift -o "$saver/MacOS/SnowKitten"
 fi
 xattr -cr "$saver" || true
-codesign --force --sign - "$RESOURCES_DIR/SnowKitten.saver"
+sign_component "$RESOURCES_DIR/SnowKitten.saver"
 # Copy assets if present
 if [ -d "assets" ]; then
   cp -R assets/*.png "${RESOURCES_DIR}/"
@@ -125,7 +159,21 @@ fi
 
 # Strip any stray extended attributes, sign, and verify strictly before copying into workspace
 xattr -cr "${STAGE_BUNDLE}" 2>/dev/null || true
-codesign --force --deep --sign - "${STAGE_BUNDLE}"
+if [[ -n "$IDENTITY" ]]; then
+  framework="$CONTENTS_DIR/Frameworks/Sparkle.framework"
+  for helper in "$framework"/Versions/Current/XPCServices/*.xpc "$framework/Autoupdate" "$framework/Updater.app"; do
+    sign_component "$helper"
+  done
+  sign_component "$framework"
+  cat > "$STAGE_DIR/app.entitlements" <<'PLIST'
+<plist version="1.0"><dict>
+  <key>com.apple.security.automation.apple-events</key><true/>
+</dict></plist>
+PLIST
+  sign_component --entitlements "$STAGE_DIR/app.entitlements" "$STAGE_BUNDLE"
+else
+  sign_component "$STAGE_BUNDLE"
+fi
 codesign --verify --deep --strict "${STAGE_BUNDLE}"
 
 # FileProvider can add FinderInfo again after codesign. Keep the real bundle
@@ -168,7 +216,11 @@ if "$MAKE_DMG"; then
   ditto --norsrc --noextattr "$STAGE_BUNDLE" "${DMG_STAGE}/${APP_BUNDLE}"
   ln -s /Applications "${DMG_STAGE}/Applications"
   hdiutil create -volname "${APP_NAME}" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_TMP" >/dev/null
-  codesign --force --sign - "$DMG_TMP"
+  if [[ -n "$IDENTITY" ]]; then
+    codesign --force --timestamp --sign "$IDENTITY" "$DMG_TMP"
+  else
+    codesign --force --sign - "$DMG_TMP"
+  fi
   rm -f "$DMG_OUT"
   cp "$DMG_TMP" "$DMG_OUT"
   (cd "$BUILD_DIR" && shasum -a 256 "$DMG_NAME" > SHA256SUMS.txt)

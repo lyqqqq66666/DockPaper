@@ -18,6 +18,16 @@ enum OverlayChecks {
         precondition(progress.needsRecovery(frame: 1, visibleAndAnimating: true, now: 107))
         precondition(!progress.needsRecovery(frame: 1, visibleAndAnimating: false, now: 150))
         let config = AppConfig.shared
+        var state = EnvironmentSnapshot()
+        state.isDockHidden = true
+        precondition(!state.updatesSuspended)
+        state.isScreenSleeping = true
+        precondition(state.updatesSuspended)
+        state.isScreenSleeping = false
+        state.thermalState = .critical
+        precondition(state.updatesSuspended)
+        state.thermalState = .fair
+        precondition(!state.updatesSuspended)
         config.updateEnvironment {
             $0.isSystemLowPower = true
         }
@@ -70,7 +80,21 @@ enum OverlayChecks {
         view.allowsTransparency = true
         let scene = DockOverlayScene(size: size)
         view.presentScene(scene)
-        view.isPaused = true
+        let panel = DockOverlayPanel(contentRect: CGRect(x: -32000, y: -32000, width: size.width, height: size.height),
+                                     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.hidesOnDeactivate = false
+        panel.ignoresMouseEvents = true
+        panel.alphaValue = 0
+        panel.contentView = view
+        for _ in 0..<2 {
+            panel.revealOverlay()
+            precondition(panel.isVisible && view.scene === scene)
+            view.isPaused = false
+            panel.suspendOverlay()
+            panel.suspendOverlay()
+            precondition(!panel.isVisible && view.isPaused && view.scene === scene)
+        }
+        panel.contentView = nil
         var time = 1.0
         func advance(_ seconds: Double) {
             let frames = max(1, Int(ceil(seconds * 60)))

@@ -32,6 +32,13 @@ check_bundle() {
   [[ "$declared" == "$expected" ]] || fail "LSMinimumSystemVersion=${declared}，期望 $expected"
   check_binary "$app/Contents/MacOS/DockPaper" "$expected" "$@"
   check_binary "$saver/Contents/MacOS/SnowKitten" "$expected" "$@"
+  local framework="$app/Contents/Frameworks/Sparkle.framework" executable arch
+  for executable in "$framework/Sparkle" "$framework/Autoupdate" "$framework/Updater.app/Contents/MacOS/Updater"; do
+    for arch in "$@"; do
+      lipo -verify_arch "$arch" "$executable" || fail "Sparkle 缺少 $arch"
+    done
+  done
+  codesign --verify --deep --strict --all-architectures "$framework"
   codesign --verify --strict --all-architectures "$saver"
   codesign --verify --deep --strict --all-architectures "$app"
   printf '  通过：最低版本 %s，App 与屏保的架构、签名均符合预期。\n' "$expected"
@@ -51,6 +58,8 @@ printf '本机 macOS %s (%s)，SDK %s\n' "$(sw_vers -productVersion)" "$(uname -
 scratch="$(mktemp -d /private/tmp/dockpaper-compat.XXXXXXXX)"
 trap 'rm -rf "$scratch"' EXIT
 cp -R build.sh LICENSE Sources Wallpaper Saver assets "$scratch/"
+mkdir "$scratch/Tools"
+cp Tools/sparkle.sh "$scratch/Tools/"
 cd "$scratch"
 unset MIN_MACOS MACOSX_DEPLOYMENT_TARGET
 

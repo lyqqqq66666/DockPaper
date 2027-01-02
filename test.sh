@@ -10,10 +10,11 @@ for f in Sources/*.swift; do
 done
 for test in Tests/*.swift; do
   case "$test" in
+    *UpdateChecks.swift) files=(Sources/UpdatePackage.swift) ;;
     *TheaterChecks.swift) files=(Sources/DockTheaterController.swift) ;;
     *WinterSnowTests.swift) files=(Sources/GroundSnow.swift Sources/SnowPhysics.swift) ;;
     *) files=("${sources[@]}") ;;
   esac
-  swiftc -swift-version 6 -warnings-as-errors "${files[@]}" "$test" -o "$scratch/check"
+  swiftc -swift-version 6 -D PANEL_TEST -warnings-as-errors "${files[@]}" "$test" -o "$scratch/check"
   "$scratch/check"
 done

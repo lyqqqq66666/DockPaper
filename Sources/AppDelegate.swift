@@ -89,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         overlayController.start()
         PaperModel.shared.start()
         ScreenSaverManager.shared.startWatching()
+        config.updates.start()
         if CommandLine.arguments.contains("--preview-duel") {
             _ = config.onTryInteraction?()
         }
@@ -97,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         config.flushDefaultsNow()
+        config.updates.stop()
         ScreenSaverManager.shared.stopWatching()
         overlayController.stop()
         removeDismissMonitors()
@@ -315,6 +317,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         config.refreshLoginItemStatus()
+        config.updates.panelOpened()
         layoutState.usesKeyboard = false
 
         let btnFrame = statusItemButtonScreenFrame()
@@ -351,6 +354,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if config.showDebugFrame {
             config.showDebugFrame = false
         }
+        config.updates.panelClosed()
         panel.orderOut(nil)
         if layoutState.page != .home {
             layoutState.page = .home

@@ -194,6 +194,7 @@ struct ControlPanelView: View {
                 .padding(.horizontal, 4).frame(height: 26).contentShape(Rectangle())
             }
             .buttonStyle(.plain).focusable().focused($focus, equals: .more)
+            UpdateStrip(updates: config.updates)
             PanelDivider()
             if let warning = config.loginItemStatus.label {
                 Text(warning).panelNote()

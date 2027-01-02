@@ -4,7 +4,7 @@
 
 ## 1. 项目定位
 - **产品形态**：原生 macOS 菜单栏轻量工具 App（`LSUIElement = true`，无多余 Dock 图标）+ 配套标准屏保插件（`SnowKitten.saver`）。
-- **技术栈**：Swift 6、AppKit、SwiftUI、SpriteKit、WebKit、AVFoundation、ScreenSaver、ServiceManagement、ApplicationServices、CoreGraphics。无 Electron、无第三方依赖包。
+- **技术栈**：Swift 6、AppKit、SwiftUI、SpriteKit、WebKit、AVFoundation、ScreenSaver、ServiceManagement、ApplicationServices、CoreGraphics。无 Electron。仅允许应用内自动更新使用固定版本的 Sparkle 2，屏保与其他模块不引入第三方依赖。更新检查默认关闭，下载后须经用户确认才可安装，普通退出不得触发更新。
 
 ## 2. 保护区文件（未经明确授权禁止修改或覆盖）
 - `Wallpaper/`（`index.html`、`cat.png`、`foreleg.png`、`lids.png`、`mist.png`）

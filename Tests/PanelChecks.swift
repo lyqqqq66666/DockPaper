@@ -59,6 +59,16 @@ enum PanelChecks {
                 settle(host)
                 precondition(host.frame.width == 324 && abs(layout.naturalTotalHeight - natural) < 1)
             }
+            #if PANEL_TEST
+            layout.page = .home
+            for state in [UpdateCoordinator.Phase.idle, .downloading(68), .verifying, .ready, .installing] {
+                config.updates.preview(state, intro: state == .idle)
+                settle(host)
+                let h = layout.naturalTotalHeight
+                precondition((300...640).contains(h) && host.frame.width == 324, "Update strip \(state) height \(h)")
+            }
+            config.updates.preview(.idle)
+            #endif
             // On a short display the content remains measurable while header and viewport stay pinned.
             layout.page = .home
             layout.maxMiddleHeight = 200

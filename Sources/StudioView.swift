@@ -639,6 +639,7 @@ struct StudioView: View {
 
     private var generalPage: some View {
         VStack(alignment: .leading, spacing: 14) {
+            UpdateSettings(updates: config.updates)
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
                     Text("界面外观").font(.system(size: 13, weight: .medium))
